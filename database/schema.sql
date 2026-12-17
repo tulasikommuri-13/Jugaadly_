@@ -1,6 +1,8 @@
+
 CREATE DATABASE IF NOT EXISTS Jugaadly;
 USE Jugaadly;
 
+-- 1. USERS
 CREATE TABLE users (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(120) NOT NULL,
@@ -14,6 +16,7 @@ CREATE TABLE users (
         ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
+-- 2. BUSINESS PROFILES
 CREATE TABLE business_profiles (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     user_id BIGINT UNSIGNED NOT NULL UNIQUE,
@@ -29,7 +32,7 @@ CREATE TABLE business_profiles (
         ON UPDATE CASCADE ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
-
+-- 3. CATEGORIES
 CREATE TABLE categories (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(120) NOT NULL UNIQUE,
@@ -39,30 +42,31 @@ CREATE TABLE categories (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
-CREATE TABLE IF NOT EXISTS subcategories (
+-- 4. SUBCATEGORIES
+CREATE TABLE subcategories (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     category_id BIGINT UNSIGNED NOT NULL,
     name VARCHAR(120) NOT NULL,
     description TEXT,
     active BOOLEAN DEFAULT TRUE,
     UNIQUE (category_id, name),
+    UNIQUE (id, category_id),
     FOREIGN KEY (category_id) REFERENCES categories(id)
         ON UPDATE CASCADE ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
-CREATE TABLE IF NOT EXISTS material_listings (
+-- 5. MATERIAL LISTINGS
+-- Category is derived through subcategory_id.
+-- Inventory quantities are tracked in inventory_movements.
+CREATE TABLE material_listings (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     supplier_id BIGINT UNSIGNED NOT NULL,
-    category_id BIGINT UNSIGNED NOT NULL,
-    subcategory_id BIGINT UNSIGNED,
+    subcategory_id BIGINT UNSIGNED NOT NULL,
     title VARCHAR(180) NOT NULL,
     description TEXT,
     composition VARCHAR(255),
     dimensions VARCHAR(255),
     quantity_total DECIMAL(12,3) NOT NULL,
-    quantity_available DECIMAL(12,3) NOT NULL,
-    quantity_reserved DECIMAL(12,3) DEFAULT 0,
-    quantity_exchanged DECIMAL(12,3) DEFAULT 0,
     unit VARCHAR(30) NOT NULL,
     condition_grade VARCHAR(30),
     location VARCHAR(255),
@@ -75,27 +79,19 @@ CREATE TABLE IF NOT EXISTS material_listings (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         ON UPDATE CURRENT_TIMESTAMP,
-    CHECK (
-        quantity_total >= 0
-        AND quantity_available >= 0
-        AND quantity_reserved >= 0
-        AND quantity_exchanged >= 0
-        AND quantity_available + quantity_reserved
-        + quantity_exchanged <= quantity_total
-    ),
+    CHECK (quantity_total > 0),
     FOREIGN KEY (supplier_id) REFERENCES users(id)
         ON UPDATE CASCADE ON DELETE RESTRICT,
-    FOREIGN KEY (category_id) REFERENCES categories(id)
-        ON UPDATE CASCADE ON DELETE RESTRICT,
     FOREIGN KEY (subcategory_id) REFERENCES subcategories(id)
-        ON UPDATE CASCADE ON DELETE SET NULL,
+        ON UPDATE CASCADE ON DELETE RESTRICT,
     INDEX idx_listings_supplier (supplier_id),
-    INDEX idx_listings_category (category_id),
+    INDEX idx_listings_subcategory (subcategory_id),
     INDEX idx_listings_status (status),
     INDEX idx_listings_location (location)
 ) ENGINE=InnoDB;
 
-CREATE TABLE IF NOT EXISTS listing_images (
+-- 6. LISTING IMAGES
+CREATE TABLE listing_images (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     listing_id BIGINT UNSIGNED NOT NULL,
     file_url VARCHAR(2048) NOT NULL,
@@ -105,13 +101,33 @@ CREATE TABLE IF NOT EXISTS listing_images (
     INDEX idx_listing_images_listing (listing_id)
 ) ENGINE=InnoDB;
 
-CREATE TABLE IF NOT EXISTS exchange_requests (
+-- 7. INVENTORY MOVEMENTS
+-- RESERVE: quantity becomes reserved.
+-- RELEASE: reserved quantity becomes available again.
+-- COMPLETE: reserved quantity becomes exchanged.
+CREATE TABLE inventory_movements (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    listing_id BIGINT UNSIGNED NOT NULL,
+    exchange_id BIGINT UNSIGNED NULL,
+    movement_type VARCHAR(20) NOT NULL,
+    quantity DECIMAL(12,3) NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CHECK (quantity > 0),
+    CHECK (movement_type IN ('RESERVE', 'RELEASE', 'COMPLETE')),
+    FOREIGN KEY (listing_id) REFERENCES material_listings(id)
+        ON UPDATE CASCADE ON DELETE RESTRICT,
+    INDEX idx_inventory_listing (listing_id),
+    INDEX idx_inventory_exchange (exchange_id)
+) ENGINE=InnoDB;
+
+-- 8. EXCHANGE REQUESTS
+-- Unit comes from the associated material listing.
+-- Negotiation terms are stored in offer_history.
+CREATE TABLE exchange_requests (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     listing_id BIGINT UNSIGNED NOT NULL,
     buyer_id BIGINT UNSIGNED NOT NULL,
     requested_qty DECIMAL(12,3) NOT NULL,
-    unit VARCHAR(30) NOT NULL,
-    proposed_terms TEXT,
     status VARCHAR(30) DEFAULT 'pending',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -126,7 +142,9 @@ CREATE TABLE IF NOT EXISTS exchange_requests (
     INDEX idx_requests_status (status)
 ) ENGINE=InnoDB;
 
-CREATE TABLE IF NOT EXISTS offer_history (
+-- 9. OFFER HISTORY
+-- All offers use the unit of the original listing.
+CREATE TABLE offer_history (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     request_id BIGINT UNSIGNED NOT NULL,
     offered_by_user_id BIGINT UNSIGNED NOT NULL,
@@ -144,13 +162,13 @@ CREATE TABLE IF NOT EXISTS offer_history (
     INDEX idx_offers_request (request_id)
 ) ENGINE=InnoDB;
 
-CREATE TABLE IF NOT EXISTS exchanges (
+-- 10. EXCHANGES
+-- Supplier and buyer are derived through request and listing.
+-- Unit is derived from material_listings.
+CREATE TABLE exchanges (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     request_id BIGINT UNSIGNED NOT NULL UNIQUE,
-    supplier_id BIGINT UNSIGNED NOT NULL,
-    buyer_id BIGINT UNSIGNED NOT NULL,
     agreed_qty DECIMAL(12,3) NOT NULL,
-    unit VARCHAR(30) NOT NULL,
     pickup_slot DATETIME,
     collection_location VARCHAR(255),
     status VARCHAR(30) DEFAULT 'confirmed',
@@ -161,16 +179,11 @@ CREATE TABLE IF NOT EXISTS exchanges (
     CHECK (agreed_qty > 0),
     FOREIGN KEY (request_id) REFERENCES exchange_requests(id)
         ON UPDATE CASCADE ON DELETE RESTRICT,
-    FOREIGN KEY (supplier_id) REFERENCES users(id)
-        ON UPDATE CASCADE ON DELETE RESTRICT,
-    FOREIGN KEY (buyer_id) REFERENCES users(id)
-        ON UPDATE CASCADE ON DELETE RESTRICT,
-    INDEX idx_exchanges_supplier (supplier_id),
-    INDEX idx_exchanges_buyer (buyer_id),
     INDEX idx_exchanges_status (status)
 ) ENGINE=InnoDB;
 
-CREATE TABLE IF NOT EXISTS handover_confirmations (
+-- 11. HANDOVER CONFIRMATIONS
+CREATE TABLE handover_confirmations (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     exchange_id BIGINT UNSIGNED NOT NULL,
     confirmed_by_user_id BIGINT UNSIGNED NOT NULL,
@@ -188,7 +201,8 @@ CREATE TABLE IF NOT EXISTS handover_confirmations (
     INDEX idx_handover_user (confirmed_by_user_id)
 ) ENGINE=InnoDB;
 
-CREATE TABLE IF NOT EXISTS listing_flags (
+-- 12. LISTING FLAGS
+CREATE TABLE listing_flags (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     listing_id BIGINT UNSIGNED NOT NULL,
     reporter_id BIGINT UNSIGNED NOT NULL,
@@ -205,7 +219,8 @@ CREATE TABLE IF NOT EXISTS listing_flags (
     INDEX idx_flags_status (status)
 ) ENGINE=InnoDB;
 
-CREATE TABLE IF NOT EXISTS moderation_actions (
+-- 13. MODERATION ACTIONS
+CREATE TABLE moderation_actions (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     listing_id BIGINT UNSIGNED NOT NULL,
     admin_id BIGINT UNSIGNED NOT NULL,
@@ -223,7 +238,8 @@ CREATE TABLE IF NOT EXISTS moderation_actions (
     INDEX idx_moderation_admin (admin_id)
 ) ENGINE=InnoDB;
 
-CREATE TABLE IF NOT EXISTS dispute_resolutions (
+-- 14. DISPUTE RESOLUTIONS
+CREATE TABLE dispute_resolutions (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     exchange_id BIGINT UNSIGNED NOT NULL,
     admin_id BIGINT UNSIGNED NOT NULL,
@@ -238,7 +254,8 @@ CREATE TABLE IF NOT EXISTS dispute_resolutions (
     INDEX idx_disputes_admin (admin_id)
 ) ENGINE=InnoDB;
 
-CREATE TABLE IF NOT EXISTS notifications (
+-- 15. NOTIFICATIONS
+CREATE TABLE notifications (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     user_id BIGINT UNSIGNED NOT NULL,
     title VARCHAR(180) NOT NULL,
@@ -253,4 +270,11 @@ CREATE TABLE IF NOT EXISTS notifications (
     INDEX idx_notifications_event (event_type)
 ) ENGINE=InnoDB;
 
-SHOW TABLES;
+ALTER TABLE inventory_movements
+ADD CONSTRAINT fk_inventory_exchange
+FOREIGN KEY (exchange_id)
+REFERENCES exchanges(id)
+ON UPDATE CASCADE
+ON DELETE RESTRICT;
+
+select * from inventory_movements;
