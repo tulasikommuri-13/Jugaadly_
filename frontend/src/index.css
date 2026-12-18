@@ -1,0 +1,35 @@
+@import "tailwindcss";
+
+@theme {
+  --color-brand-ink: #2E2E2E;
+  --color-brand-sand: #EFE4D0;
+  --color-brand-orange: #C65D2E;
+  --color-brand-copper: #B87333;
+  --color-brand-copper-light: #C8894F;
+  --color-brand-muted: #5E5448;
+
+  --color-brand-action: #A84320;
+  --color-brand-action-hover: #843619;
+  --color-brand-page: #F8F4ED;
+  --color-brand-surface: #FFFFFF;
+  --color-brand-border: #DFD3C1;
+  --color-brand-border-strong: #B6A795;
+  --color-brand-chat: #F5E3D8;
+
+  --font-sans: "Inter", "Segoe UI", sans-serif;
+}
+
+body {
+  margin: 0;
+  background-color: var(--color-brand-page);
+  color: var(--color-brand-ink);
+  font-family: var(--font-sans);
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
