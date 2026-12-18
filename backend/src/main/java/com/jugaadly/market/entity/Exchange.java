@@ -30,6 +30,12 @@ public class Exchange {
             precision = 12, scale = 3)
     private BigDecimal agreedQty;
 
+    @Column(name = "agreed_unit_price", precision = 12, scale = 2)
+    private BigDecimal agreedUnitPrice;
+
+    @Column(name = "total_amount", precision = 22, scale = 2)
+    private BigDecimal totalAmount;
+
     @Column(name = "pickup_slot")
     private LocalDateTime pickupSlot;
 

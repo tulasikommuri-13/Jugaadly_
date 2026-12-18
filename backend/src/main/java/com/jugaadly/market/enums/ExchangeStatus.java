@@ -6,6 +6,7 @@ public enum ExchangeStatus {
     HANDOVER_PENDING,
     COMPLETED,
     DISPUTED,
+    VERIFICATION_REQUIRED,
     CANCELLED
 
 }

@@ -31,6 +31,9 @@ public class OfferHistory {
             precision = 12, scale = 3)
     private BigDecimal offeredQty;
 
+    @Column(name = "offered_unit_price", precision = 12, scale = 2)
+    private BigDecimal offeredUnitPrice;
+
     @Column(columnDefinition = "TEXT")
     private String terms;
 

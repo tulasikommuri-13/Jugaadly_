@@ -1,9 +1,11 @@
 package com.jugaadly.market.service;
 
 import org.springframework.stereotype.Service;
+import java.time.LocalDate;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -118,9 +120,45 @@ public class ListingService {
     @Transactional(readOnly = true)
     public Page<ListingResponse> search(
             ListingSearch q, Pageable pageable) {
+        boolean nearby = pageable.getSort().stream()
+                .anyMatch(order -> order.getProperty().equalsIgnoreCase("distance"));
+        if (nearby) {
+            if (q.originLatitude() == null || q.originLongitude() == null
+                    || q.originLatitude().abs().compareTo(java.math.BigDecimal.valueOf(90)) > 0
+                    || q.originLongitude().abs().compareTo(java.math.BigDecimal.valueOf(180)) > 0) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Valid origin coordinates are required for nearby sorting");
+            }
+            pageable = org.springframework.data.domain.PageRequest.of(
+                    pageable.getPageNumber(), pageable.getPageSize());
+        }
+
+        boolean comparePrice = pageable.getSort().stream()
+                .anyMatch(order -> order.getProperty().equals("pricePerUnit"));
+        if ((comparePrice && (q.subcategoryId() == null || q.unit() == null))
+                || ((q.minPrice() != null || q.maxPrice() != null) && q.unit() == null)
+                || ((q.minQuantity() != null || q.maxQuantity() != null) && q.unit() == null)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Price and quantity comparisons require a unit; lowest-price sorting also requires a subcategory");
+        }
+        if ((q.minPrice() != null && q.minPrice().signum() < 0)
+                || (q.maxPrice() != null && q.maxPrice().signum() < 0)
+                || (q.minQuantity() != null && q.minQuantity().signum() < 0)
+                || (q.maxQuantity() != null && q.maxQuantity().signum() < 0)
+                || (q.minPrice() != null && q.maxPrice() != null && q.minPrice().compareTo(q.maxPrice()) > 0)
+                || (q.minQuantity() != null && q.maxQuantity() != null && q.minQuantity().compareTo(q.maxQuantity()) > 0)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Filter ranges must be non-negative and minimum values cannot exceed maximum values");
+        }
+
+        if (pageable.getSort().isUnsorted()) {
+            pageable = org.springframework.data.domain.PageRequest.of(
+                    pageable.getPageNumber(), pageable.getPageSize(),
+                    Sort.by(Sort.Direction.DESC, "createdAt"));
+        }
 
         return listings.findAll(
-                ListingSpecs.from(q), pageable)
+                ListingSpecs.from(q, nearby), pageable)
                 .map(this::toResponse);
     }
 
@@ -130,6 +168,11 @@ public class ListingService {
 
         return listings.findBySupplierId(userId, pageable)
                 .map(this::toResponse);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<ListingResponse> adminAll(Pageable pageable) {
+        return listings.findAll(pageable).map(this::toResponse);
     }
 
     private MaterialListing ownedBy(
@@ -182,6 +225,12 @@ public class ListingService {
                     HttpStatus.BAD_REQUEST,
                     "availableUntil is before availableFrom");
         }
+        if (r.availableUntil() != null &&
+                r.availableUntil().isBefore(LocalDate.now())) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "availableUntil cannot be in the past");
+        }
     }
 
     private void apply(
@@ -195,6 +244,7 @@ public class ListingService {
         l.setComposition(r.composition());
         l.setDimensions(r.dimensions());
         l.setQuantityTotal(r.quantityTotal());
+        l.setPricePerUnit(r.pricePerUnit());
         l.setUnit(r.unit());
         l.setConditionGrade(r.conditionGrade());
         l.setLocation(r.location());
@@ -232,10 +282,17 @@ public class ListingService {
                 s.reserved(),
                 s.exchanged(),
 
+                l.getPricePerUnit(),
+
                 l.getUnit(),
                 l.getConditionGrade(),
 
                 l.getLocation(),
+
+                l.getLatitude(),
+
+                l.getLongitude(),
+
                 l.getAvailableFrom(),
                 l.getAvailableUntil(),
 

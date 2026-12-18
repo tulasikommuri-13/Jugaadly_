@@ -14,6 +14,15 @@ export function getApiError(error) {
     return data.message;
   }
 
+  if (typeof data?.error === "string" && data.error) {
+    if (data.fields && typeof data.fields === "object") {
+      return Object.entries(data.fields)
+        .map(([field, message]) => `${field}: ${message}`)
+        .join(" · ");
+    }
+    return data.error;
+  }
+
   switch (status) {
     case 400:
       return "Please enter valid information.";

@@ -31,6 +31,11 @@ public record ListingRequest(
     BigDecimal quantityTotal,
 
     @NotNull
+    @DecimalMin("0.01")
+    @Digits(integer = 10, fraction = 2)
+    BigDecimal pricePerUnit,
+
+    @NotNull
     Unit unit,
 
     @NotNull
@@ -40,8 +45,12 @@ public record ListingRequest(
     @Size(max = 255)
     String location,
 
+    @DecimalMin("-90.0")
+    @DecimalMax("90.0")
     BigDecimal latitude,
 
+    @DecimalMin("-180.0")
+    @DecimalMax("180.0")
     BigDecimal longitude,
 
     LocalDate availableFrom,

@@ -51,6 +51,7 @@ public class ExchangeService {
     private final InventoryService inventory;
     private final ExchangeMapper mapper;
     private final EntityManager entityManager;
+    private final NotificationService notifications;
 
     // View all exchanges of logged-in user
 
@@ -59,7 +60,7 @@ public class ExchangeService {
 
         return exchanges.findMine(userId)
                 .stream()
-                .map(mapper::toResponse)
+                .map(this::toResponse)
                 .toList();
     }
 
@@ -72,7 +73,7 @@ public class ExchangeService {
 
         checkParticipant(ex, userId);
 
-        return mapper.toResponse(ex);
+        return toResponse(ex);
     }
 
     // Schedule pickup
@@ -86,6 +87,13 @@ public class ExchangeService {
         Exchange ex = lockExchange(id);
 
         checkParticipant(ex, userId);
+
+        if (!ex.getRequest().getListing().getSupplier().getId()
+                .equals(userId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Only the supplier can schedule or update pickup");
+        }
 
         if (ex.getStatus() != ExchangeStatus.SCHEDULE_PENDING
                 && ex.getStatus() != ExchangeStatus.SCHEDULED) {
@@ -107,7 +115,13 @@ public class ExchangeService {
 
         exchanges.save(ex);
 
-        return mapper.toResponse(ex);
+        Long buyerId = ex.getRequest().getBuyer().getId();
+        notifications.create(buyerId, "Pickup schedule updated",
+                "Pickup for " + ex.getRequest().getListing().getTitle()
+                        + " is scheduled for " + dto.pickupSlot() + ".",
+                "PICKUP_SCHEDULE_UPDATED", ex.getRequest().getId());
+
+        return toResponse(ex);
     }
 
     // Confirm handover
@@ -191,7 +205,17 @@ public class ExchangeService {
 
             exchanges.save(ex);
 
-            return mapper.toResponse(ex);
+            Long recipientId = role == ParticipantRole.BUYER
+                    ? request.getListing().getSupplier().getId()
+                    : request.getBuyer().getId();
+            notifications.create(recipientId, "Confirmation received",
+                    (role == ParticipantRole.BUYER ? "Buyer" : "Supplier")
+                            + " confirmed the exchange handover.",
+                    role == ParticipantRole.BUYER
+                            ? "RECEIPT_CONFIRMED" : "HANDOVER_CONFIRMED",
+                    request.getId());
+
+            return toResponse(ex);
         }
 
         // Both participants confirmed
@@ -247,7 +271,20 @@ public class ExchangeService {
 
         exchanges.save(ex);
 
-        return mapper.toResponse(ex);
+        String eventTitle = ex.getStatus() == ExchangeStatus.COMPLETED
+                ? "Exchange completed" : "Exchange quantity disputed";
+        String eventMessage = ex.getStatus() == ExchangeStatus.COMPLETED
+                ? "The exchange for " + listing.getTitle() + " is complete."
+                : "The confirmed quantities differ for " + listing.getTitle()
+                        + ". The exchange is marked disputed.";
+        String eventType = ex.getStatus() == ExchangeStatus.COMPLETED
+                ? "EXCHANGE_COMPLETED" : "EXCHANGE_DISPUTED";
+        notifications.create(request.getBuyer().getId(), eventTitle,
+                eventMessage, eventType, request.getId());
+        notifications.create(listing.getSupplier().getId(), eventTitle,
+                eventMessage, eventType, request.getId());
+
+        return toResponse(ex);
     }
 
     // Cancel exchange before handover
@@ -297,7 +334,13 @@ public class ExchangeService {
         requests.save(request);
         exchanges.save(ex);
 
-        return mapper.toResponse(ex);
+        Long otherParticipant = request.getBuyer().getId().equals(userId)
+                ? listing.getSupplier().getId() : request.getBuyer().getId();
+        notifications.create(otherParticipant, "Exchange cancelled",
+                "Exchange #" + ex.getId() + " was cancelled.",
+                "EXCHANGE_CANCELLED", request.getId());
+
+        return toResponse(ex);
     }
 
     // Update listing status based on inventory
@@ -339,6 +382,18 @@ public class ExchangeService {
         return exchanges.findById(id)
                 .orElseThrow(() ->
                         notFound("Exchange not found"));
+    }
+
+    private ExchangeResponse toResponse(Exchange exchange) {
+        HandoverConfirmation supplier = confirmations
+                .findByExchangeIdAndParticipantRole(
+                        exchange.getId(), ParticipantRole.SUPPLIER)
+                .orElse(null);
+        HandoverConfirmation buyer = confirmations
+                .findByExchangeIdAndParticipantRole(
+                        exchange.getId(), ParticipantRole.BUYER)
+                .orElse(null);
+        return mapper.toResponse(exchange, supplier, buyer);
     }
 
     // Lock parent request before modifying exchange

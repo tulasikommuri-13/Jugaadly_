@@ -29,10 +29,16 @@ public record ListingResponse(
     BigDecimal quantityReserved,
     BigDecimal quantityExchanged,
 
+    BigDecimal pricePerUnit,
+
     Unit unit,
     ConditionGrade conditionGrade,
 
     String location,
+
+    BigDecimal latitude,
+
+    BigDecimal longitude,
 
     LocalDate availableFrom,
     LocalDate availableUntil,

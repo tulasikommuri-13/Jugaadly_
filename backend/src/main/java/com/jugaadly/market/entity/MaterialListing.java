@@ -47,6 +47,9 @@ public class MaterialListing {
             precision = 12, scale = 3)
     private BigDecimal quantityTotal;
 
+    @Column(name = "price_per_unit", precision = 12, scale = 2)
+    private BigDecimal pricePerUnit;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
     private Unit unit;

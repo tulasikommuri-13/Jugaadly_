@@ -1,116 +1,75 @@
-
-import { BrowserRouter, Routes, Route, Link } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { Toaster } from "react-hot-toast";
 import ProtectedRoute from "./routes/ProtectedRoute";
 import DashboardLayout from "./layouts/DashboardLayout";
 import Login from "./pages/auth/Login";
 import Register from "./pages/auth/Register";
 import Home from "./pages/marketplace/Home";
+import Marketplace from "./pages/marketplace/Marketplace";
+import ListingDetails from "./pages/marketplace/ListingDetails";
+import ListingFormPage from "./pages/workspace/ListingFormPage";
+import { RequestDetailsPage, RequestsPage } from "./pages/workspace/RequestsPages";
+import ExchangeListPage from "./pages/workspace/ExchangeListPage";
+import ReviewsPage from "./pages/workspace/ReviewsPage";
+import MyListingsPage from "./pages/workspace/MyListingsPage";
+import ChatPage from "./pages/workspace/ChatPage";
+import { AdminDisputesPage, AdminFlagsPage, AdminListingsPage, AdminReportsPage } from "./pages/workspace/AdminPages";
+import {
+  AdminUsersPage,
+  BusinessProfilePage,
+  DashboardPage,
+  ExchangeDetailsPage,
+  ProfilePage,
+  NotificationsPage,
+  UnavailableModulePage,
+} from "./pages/workspace/WorkspacePages";
 
-function PagePreview({ title }) {
-  return (
-    <div className="bg-white border border-stone-200 rounded-xl p-8">
-      <h1 className="text-3xl font-bold text-green-950">
-        {title}
-      </h1>
-      <p className="text-stone-500 mt-3">
-        This module is under development.
-      </p>
-    </div>
-  );
+function Page({ title, detail, endpoint }) {
+  return <UnavailableModulePage title={title} detail={detail} endpoint={endpoint}/>;
 }
 
 export default function App() {
+  return <BrowserRouter><Toaster position="top-right"/><Routes>
+    <Route path="/" element={<Home/>}/>
+    <Route path="/marketplace" element={<Marketplace/>}/>
+    <Route path="/marketplace/:id" element={<ListingDetails/>}/>
+    <Route path="/login" element={<Login/>}/>
+    <Route path="/register" element={<Register/>}/>
+    <Route path="/admin/login" element={<Login isAdmin/>}/>
+    <Route path="/unauthorized" element={<main className="mx-auto max-w-2xl p-8"><Page title="Access denied" detail="Your account role does not have access to this area."/></main>}/>
 
-  return (
-    <BrowserRouter>
+    <Route element={<ProtectedRoute allowedRoles={["USER"]}/> }>
+      <Route element={<DashboardLayout/>}>
+        <Route path="/dashboard" element={<DashboardPage/>}/>
+        <Route path="/list-materials" element={<ListingFormPage/>}/>
+        <Route path="/my-listings" element={<MyListingsPage/>}/>
+        <Route path="/my-listings/:id/edit" element={<ListingFormPage/>}/>
+        <Route path="/negotiations" element={<RequestsPage/>}/>
+        <Route path="/incoming-requests" element={<RequestsPage incoming/>}/>
+        <Route path="/negotiations/:id" element={<RequestDetailsPage/>}/>
+        <Route path="/exchanges" element={<ExchangeListPage/>}/>
+        <Route path="/exchanges/:id" element={<ExchangeDetailsPage/>}/>
+        <Route path="/profile" element={<ProfilePage/>}/>
+        <Route path="/business-profile" element={<BusinessProfilePage/>}/>
+        <Route path="/notifications" element={<NotificationsPage/>}/>
+        <Route path="/chat" element={<ChatPage/>}/>
+        <Route path="/chat/:requestId" element={<ChatPage/>}/>
+        <Route path="/negotiations/:id/chat" element={<ChatPage/>}/>
+        <Route path="/reviews" element={<ReviewsPage/>}/>
+      </Route>
+    </Route>
 
-      <Toaster position="top-right" />
+    <Route element={<ProtectedRoute allowedRoles={["ADMIN"]}/> }>
+      <Route element={<DashboardLayout/>}>
+        <Route path="/admin" element={<AdminUsersPage/>}/>
+        <Route path="/admin/users" element={<AdminUsersPage/>}/>
+        <Route path="/admin/listings" element={<AdminListingsPage/>}/>
+        <Route path="/admin/flags" element={<AdminFlagsPage/>}/>
+        <Route path="/admin/disputes" element={<AdminDisputesPage/>}/>
+        <Route path="/admin/reports" element={<AdminReportsPage/>}/>
+      </Route>
+    </Route>
 
-      <Routes>
-
-        {/* Public routes */}
-        <Route path="/" element={<Home />} />
-
-        <Route path="/login" element={<Login />} />
-
-        <Route path="/register" element={<Register />} />
-
-        <Route path="/admin/login" element={<Login isAdmin />} />
-
-
-        {/* Common user routes */}
-        <Route element={<ProtectedRoute allowedRoles={["USER"]} />}>
-
-          <Route element={<DashboardLayout />}>
-
-            <Route path="/dashboard"
-              element={<PagePreview title="Dashboard" />} />
-
-            <Route path="/marketplace"
-              element={<PagePreview title="Marketplace" />} />
-
-            <Route path="/marketplace/:id"
-              element={<PagePreview title="Material Details" />} />
-
-            <Route path="/list-materials"
-              element={<PagePreview title="List Materials" />} />
-
-            <Route path="/my-listings"
-              element={<PagePreview title="My Listings" />} />
-
-            <Route path="/my-listings/:id/edit"
-              element={<PagePreview title="Edit Listing" />} />
-
-            <Route path="/negotiations"
-              element={<PagePreview title="Negotiations" />} />
-
-            <Route path="/negotiations/:requestId"
-              element={<PagePreview title="Negotiation Chat" />} />
-
-            <Route path="/exchanges"
-              element={<PagePreview title="My Exchanges" />} />
-
-            <Route path="/notifications"
-              element={<PagePreview title="Notifications" />} />
-
-            <Route path="/profile"
-              element={<PagePreview title="My Profile" />} />
-
-          </Route>
-
-        </Route>
-
-
-        {/* Admin routes */}
-        <Route element={<ProtectedRoute allowedRoles={["ADMIN"]} />}>
-
-          <Route element={<DashboardLayout />}>
-
-            <Route path="/admin"
-              element={<PagePreview title="Admin Dashboard" />} />
-
-            <Route path="/admin/flags"
-              element={<PagePreview title="Flagged Listings" />} />
-
-            <Route path="/admin/disputes"
-              element={<PagePreview title="Disputed Exchanges" />} />
-
-            <Route path="/admin/reports"
-              element={<PagePreview title="Circularity Reports" />} />
-
-          </Route>
-
-        </Route>
-
-        <Route path="/unauthorized"
-          element={<PagePreview title="Access Denied" />} />
-
-        <Route path="*"
-          element={<PagePreview title="404 - Page Not Found" />} />
-
-      </Routes>
-
-    </BrowserRouter>
-  );
+    <Route path="*" element={<Navigate to="/" replace/>}/>
+  </Routes></BrowserRouter>;
 }

@@ -24,6 +24,59 @@ body {
   background-color: var(--color-brand-page);
   color: var(--color-brand-ink);
   font-family: var(--font-sans);
+  min-width: 320px;
+  min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+#root {
+  min-height: 100vh;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.brand-icon {
+  width: 2.75rem;
+  height: 2.75rem;
+  flex: 0 0 auto;
+  object-fit: contain;
+}
+
+.brand-wordmark {
+  display: block;
+  width: min(100%, 28rem);
+  max-height: 18rem;
+  margin-inline: auto;
+  object-fit: contain;
+}
+
+.mobile-nav-link {
+  display: block;
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+}
+
+.mobile-nav-link:hover,
+.mobile-nav-link:focus-visible {
+  color: var(--color-brand-action);
+  background: rgb(255 255 255 / 55%);
+}
+
+@media (max-width: 767px) {
+  .brand-wordmark {
+    width: min(100%, 22rem);
+    max-height: 14rem;
+  }
 }
 
 button {

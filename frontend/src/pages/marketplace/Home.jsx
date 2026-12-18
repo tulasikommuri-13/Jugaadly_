@@ -1,5 +1,6 @@
 
-import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 import {
   ArrowRight,
@@ -23,19 +24,11 @@ import {
 import brandIcon from "../../assets/jugaadly-icon.png";
 import logo from "../../assets/jugaadly-logo.png";
 import useAuth from "../../hooks/useAuth";
+import { listingApi } from "../../api/listingApi";
+import { getApiError } from "../../utils/apiError";
+import MarketplaceHeader from "../../components/common/MarketplaceHeader";
 
-const categories = [
-  { name: "Wood & Timber", code: "WOOD_TIMBER", icon: TreePine },
-  { name: "Metals", code: "METALS", icon: Layers },
-  { name: "Plastics & Polymers", code: "PLASTICS_POLYMERS", icon: Boxes },
-  { name: "Packaging", code: "PACKAGING", icon: Package },
-  { name: "Construction", code: "CONSTRUCTION", icon: Building2 },
-  { name: "Furniture & Fixtures", code: "FURNITURE_FIXTURES", icon: Armchair },
-  { name: "Tools & Equipment", code: "TOOLS_EQUIPMENT", icon: Wrench },
-  { name: "Event & Display", code: "EVENT_DISPLAY", icon: CalendarDays },
-  { name: "Textiles & Fabrics", code: "TEXTILES_FABRICS", icon: Shirt },
-  { name: "Foam & Rubber", code: "FOAM_RUBBER", icon: Box },
-];
+const categoryIcons = [TreePine, Layers, Boxes, Package, Building2, Armchair, Wrench, CalendarDays, Shirt, Box];
 
 const steps = [
   {
@@ -66,91 +59,40 @@ const steps = [
 
 export default function Home() {
 
-  const { user, isAuthenticated } = useAuth();
+  const { isAuthenticated } = useAuth();
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const [categories, setCategories] = useState([]);
+  const [categoryError, setCategoryError] = useState("");
 
-  const dashboardPath =
-    user?.role === "ADMIN" ? "/admin" : "/dashboard";
+  useEffect(() => {
+    listingApi.categories()
+      .then(setCategories)
+      .catch((error) => setCategoryError(getApiError(error)));
+  }, []);
+
+  useEffect(() => {
+    const resumeCategory = params.get("resumeCategory");
+    if (isAuthenticated && resumeCategory) {
+      navigate(`/marketplace?categoryId=${encodeURIComponent(resumeCategory)}`, { replace: true });
+    }
+  }, [isAuthenticated, navigate, params]);
+
+  const chooseCategory = (id) => {
+    if (isAuthenticated) {
+      navigate(`/marketplace?categoryId=${id}`);
+      return;
+    }
+    navigate(`/login?resumeCategory=${encodeURIComponent(id)}`);
+  };
+
+  const dashboardPath = "/marketplace";
 
   return (
 
     <div className="min-h-screen bg-brand-page text-brand-ink">
 
-      {/* Navbar */}
-
-      <header className="sticky top-0 z-50 bg-brand-sand border-b border-brand-border">
-
-        <div className="max-w-7xl mx-auto px-5 md:px-8 py-4 flex items-center justify-between gap-4">
-
-          <Link to="/" className="flex items-center gap-3">
-
-            <img
-              src={brandIcon}
-              alt="Jugaadly"
-              className="w-11 h-11 rounded-lg"
-            />
-
-            <div>
-
-              <h1 className="text-xl font-bold tracking-wider">
-                JUGAADLY
-              </h1>
-
-              <p className="text-xs text-brand-muted">
-                Buy · Sell · Reuse
-              </p>
-
-            </div>
-
-          </Link>
-
-          <nav className="hidden md:flex items-center gap-8 text-sm font-medium">
-
-            <a href="#materials" className="hover:text-brand-action">
-              Materials
-            </a>
-
-            <a href="#how-it-works" className="hover:text-brand-action">
-              How it works
-            </a>
-
-          </nav>
-
-          <div className="flex items-center gap-4">
-
-            {isAuthenticated ? (
-
-              <Link
-                to={dashboardPath}
-                className="bg-brand-action hover:bg-brand-action-hover text-white px-5 py-2.5 rounded-lg font-medium"
-              >
-                Dashboard
-              </Link>
-
-            ) : (
-
-              <>
-                <Link
-                  to="/login"
-                  className="hidden sm:block font-medium hover:text-brand-action"
-                >
-                  Sign in
-                </Link>
-
-                <Link
-                  to="/register"
-                  className="bg-brand-action hover:bg-brand-action-hover text-white px-5 py-2.5 rounded-lg font-medium"
-                >
-                  Get started
-                </Link>
-              </>
-
-            )}
-
-          </div>
-
-        </div>
-
-      </header>
+      <MarketplaceHeader/>
 
 
       {/* Hero section */}
@@ -210,7 +152,7 @@ export default function Home() {
             <img
               src={logo}
               alt="Jugaadly - Buy, Sell, Reuse"
-              className="w-full max-w-xl object-contain"
+              className="brand-wordmark"
             />
 
           </div>
@@ -251,14 +193,25 @@ export default function Home() {
 
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+        {categoryError ? (
+          <p role="status" className="rounded-xl border border-brand-border bg-white p-5 text-sm text-brand-muted">
+            Material categories are temporarily unavailable. {categoryError}
+          </p>
+        ) : categories.length === 0 ? (
+          <p role="status" className="rounded-xl border border-brand-border bg-white p-5 text-sm text-brand-muted">
+            Loading categories from the marketplace…
+          </p>
+        ) : <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
 
-          {categories.map(({ name, code, icon: Icon }) => (
+          {categories.map(({ id, name }, index) => {
+            const Icon = categoryIcons[index % categoryIcons.length];
+            return (
 
-            <Link
-              key={code}
-              to={`/marketplace?category=${code}`}
-              className="group bg-brand-surface border border-brand-border rounded-2xl p-5 hover:border-brand-action hover:shadow-md transition"
+            <button
+              key={id}
+              type="button"
+              onClick={() => chooseCategory(id)}
+              className="group bg-brand-surface border border-brand-border rounded-2xl p-5 text-left hover:border-brand-action hover:shadow-md transition"
             >
 
               <div className="w-14 h-14 rounded-xl bg-brand-sand flex items-center justify-center mb-5">
@@ -280,11 +233,11 @@ export default function Home() {
 
               </div>
 
-            </Link>
+            </button>
 
-          ))}
+          );})}
 
-        </div>
+        </div>}
 
       </section>
 
@@ -366,7 +319,7 @@ export default function Home() {
             to={isAuthenticated ? dashboardPath : "/register"}
             className="bg-brand-action hover:bg-brand-action-hover text-white px-7 py-4 rounded-xl font-semibold"
           >
-            {isAuthenticated ? "Open dashboard" : "Join Jugaadly"}
+            {isAuthenticated ? "Browse materials" : "Join Jugaadly"}
           </Link>
 
         </div>
@@ -385,7 +338,7 @@ export default function Home() {
             <img
               src={brandIcon}
               alt="Jugaadly"
-              className="w-10 h-10 rounded-lg"
+              className="brand-icon rounded-lg"
             />
 
             <div>

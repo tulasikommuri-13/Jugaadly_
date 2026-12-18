@@ -39,9 +39,12 @@ public class SecurityConfig {
             .authorizeHttpRequests(a -> a
             		.requestMatchers("/error").permitAll() 
                 .requestMatchers("/api/auth/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/ws", "/ws/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/categories",
-                        "/api/material-listings", "/api/material-listings/*").permitAll()
+                        "/api/material-listings", "/api/material-listings/*",
+                        "/api/material-listings/*/images").permitAll()
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                .requestMatchers("/api/reports/**").hasRole("ADMIN")
                 .anyRequest().authenticated())
             .exceptionHandling(e -> e
                 .authenticationEntryPoint((req, res, ex) -> res.sendError(401, "Unauthorized"))
