@@ -15,6 +15,7 @@ import com.jugaadly.market.dto.UserRegistrationRequest;
 import com.jugaadly.market.dto.UserResponse;
 import com.jugaadly.market.dto.UserUpdateRequest;
 import com.jugaadly.market.entity.User;
+import com.jugaadly.market.enums.Role;
 import com.jugaadly.market.repository.UserRepository;
 
 @Service
@@ -46,12 +47,12 @@ public class UserService {
             passwordEncoder.encode(request.getPassword())
         );
         user.setPhone(request.getPhone());
-        user.setRole("user");
+        user.setRole(Role.USER);
         user.setActive(true);
 
         User savedUser = userRepository.save(user);
 
-        return convertToResponse(savedUser);
+        return toResponse(savedUser);
     }
 
     @Transactional(readOnly = true)
@@ -59,7 +60,7 @@ public class UserService {
 
         return userRepository.findAll()
                 .stream()
-                .map(this::convertToResponse)
+                .map(this::toResponse)
                 .toList();
     }
 
@@ -71,7 +72,7 @@ public class UserService {
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "User not found"));
 
-        return convertToResponse(user);
+        return toResponse(user);
     }
  // Update user by ID
     @Transactional
@@ -145,7 +146,7 @@ public class UserService {
                     passwordEncoder.encode(request.getPassword()));
         }
 
-        return convertToResponse(userRepository.save(user));
+        return toResponse(userRepository.save(user));
     }
 
 
@@ -175,14 +176,14 @@ public class UserService {
         userRepository.save(user);
     }
 
-    private UserResponse convertToResponse(User user) {
+    public UserResponse toResponse(User user)  {
 
         return new UserResponse(
             user.getId(),
             user.getName(),
             user.getEmail(),
             user.getPhone(),
-            user.getRole(),
+            user.getRole().name(),
             user.getActive(),
             user.getCreatedAt(),
             user.getUpdatedAt()
