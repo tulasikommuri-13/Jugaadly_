@@ -1,0 +1,19 @@
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { workflowApi } from "../../api/workflowApi";
+import useRealtimeEvents from "../../hooks/useRealtimeEvents";
+import useAuth from "../../hooks/useAuth";
+import { getApiError } from "../../utils/apiError";
+import { EmptyState, LoadingState, PageTitle, StatusBadge } from "../../components/common/ApiState";
+
+const views={all:{title:"Exchange activity",test:()=>true},accepted:{title:"Accepted orders",test:(x)=>x.status!=="CANCELLED"&&x.status!=="COMPLETED"&&x.status!=="DISPUTED"},pickup:{title:"Pickup schedule",test:(x)=>["SCHEDULE_PENDING","SCHEDULED"].includes(x.status)},history:{title:"Exchange history",test:(x)=>["COMPLETED","DISPUTED","CANCELLED"].includes(x.status)}};
+export default function ExchangeListPage(){
+ const[params,setParams]=useSearchParams();const view=params.get("view")||"all";const selected=views[view]||views.all;
+ const{user}=useAuth();const[rows,setRows]=useState([]);const[loading,setLoading]=useState(true);const[error,setError]=useState("");
+ useEffect(()=>{let active=true;workflowApi.exchanges().then((data)=>{if(active){setRows(data);setError("")}}).catch((e)=>{if(active)setError(getApiError(e))}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[]);
+ useRealtimeEvents((event)=>{if(event?.type!=="NOTIFICATION_CREATED"&&event?.type!=="TRANSACTION_UPDATED")return;workflowApi.exchanges().then((data)=>{setRows(data);setError("")}).catch((e)=>setError(getApiError(e)))});
+ const filtered=rows.filter(selected.test);const buyer=filtered.filter((x)=>String(x.buyerId)===String(user?.id)).length;const supplier=filtered.filter((x)=>String(x.supplierId)===String(user?.id)).length;
+ if(loading)return <LoadingState label="Loading accepted orders and exchange history"/>;
+ if(error)return <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-5 text-sm text-red-800">{error}<button type="button" onClick={()=>setParams(new URLSearchParams(params))} className="ml-3 font-semibold underline">Retry</button></div>;
+ return <section><PageTitle eyebrow="Buying and selling" title={selected.title} description={`Your account works as both buyer and supplier. ${buyer} buyer-side and ${supplier} supplier-side exchanges in this view.`}/><div className="mb-5 flex flex-wrap gap-2">{Object.entries(views).map(([key,value])=><button type="button" key={key} onClick={()=>setParams(key==="all"?{}:{view:key})} aria-pressed={view===key} className={`rounded-lg border px-3 py-2 text-sm font-semibold ${view===key?"border-brand-action bg-brand-action text-white":"border-brand-border-strong bg-white"}`}>{value.title}</button>)}</div>{filtered.length===0?<EmptyState title="No exchanges in this view" detail="Accepted requests appear here with current pickup and confirmation status."/>:<div className="space-y-3">{filtered.map((exchange)=>{const isBuyer=String(exchange.buyerId)===String(user?.id);return <Link key={exchange.id} to={`/exchanges/${exchange.id}`} className="block rounded-xl border border-brand-border bg-white p-4 hover:shadow-sm"><div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-semibold">{exchange.listingTitle}</h2><p className="mt-1 text-sm text-brand-muted">Exchange #{exchange.id} · {isBuyer?"Buyer view":"Supplier view"}</p></div><StatusBadge value={exchange.status}/></div><div className="mt-4 grid gap-2 border-t border-brand-border pt-3 text-sm sm:grid-cols-2 lg:grid-cols-4"><p>Agreed quantity: <strong>{exchange.agreedQty}</strong></p><p>Unit price: <strong>{exchange.agreedUnitPrice==null?"Price not recorded":`₹${exchange.agreedUnitPrice}`}</strong></p><p>Agreed amount: <strong>{exchange.totalAmount==null?"Not recorded":`₹${exchange.totalAmount}`}</strong></p><p>Pickup: <strong>{exchange.pickupSlot?new Date(exchange.pickupSlot).toLocaleString():"Pending"}</strong></p></div></Link>})}</div>}</section>;
+}

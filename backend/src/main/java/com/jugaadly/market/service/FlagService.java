@@ -54,7 +54,7 @@ public class FlagService {
 
         flag.setListingId(listingId);
         flag.setReporterId(userId);
-        flag.setReason(dto.reason());
+        flag.setReason(dto.reason().name());
         flag.setDetails(dto.details());
         flag.setStatus(FlagStatus.OPEN);
 

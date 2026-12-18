@@ -92,7 +92,7 @@ export default function AuthProvider({ children }) {
       throw new Error("Access token not received.");
     }
 
-    setAccessToken(accessToken);
+    setAccessToken(accessToken, response.expiresInSeconds);
 
     try {
       const profile = await authApi.getProfile();

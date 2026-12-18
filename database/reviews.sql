@@ -5,7 +5,7 @@ CREATE TABLE reviews (
     exchange_id BIGINT UNSIGNED NOT NULL,
     reviewer_id BIGINT UNSIGNED NOT NULL,
     reviewee_id BIGINT UNSIGNED NOT NULL,
-    rating TINYINT NOT NULL,
+    rating INT NOT NULL,
     feedback TEXT,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 

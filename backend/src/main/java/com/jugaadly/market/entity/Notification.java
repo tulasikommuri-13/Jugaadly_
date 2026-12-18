@@ -2,18 +2,16 @@ package com.jugaadly.market.entity;
 
 import java.time.LocalDateTime;
 
-import org.hibernate.annotations.CreationTimestamp;
-
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
-
 import lombok.Getter;
-import lombok.Setter;
 import lombok.NoArgsConstructor;
+import lombok.Setter;
+import org.hibernate.annotations.CreationTimestamp;
 
 @Entity
 @Table(name = "notifications")
@@ -21,7 +19,6 @@ import lombok.NoArgsConstructor;
 @Setter
 @NoArgsConstructor
 public class Notification {
-
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -42,7 +39,7 @@ public class Notification {
     private Long referenceId;
 
     @Column(name = "is_read")
-    private Boolean read = false;
+    private boolean read;
 
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)

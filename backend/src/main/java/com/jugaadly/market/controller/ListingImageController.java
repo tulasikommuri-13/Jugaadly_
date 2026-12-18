@@ -44,4 +44,14 @@ public class ListingImageController {
         return ResponseEntity.ok(
                 imageService.getImages(listingId));
     }
+
+    @DeleteMapping("/{imageId}")
+    public ResponseEntity<Void> deleteImage(
+            @PathVariable Long listingId,
+            @PathVariable Long imageId,
+            @AuthenticationPrincipal AuthUser user)
+            throws IOException {
+        imageService.deleteImage(listingId, imageId, user.id());
+        return ResponseEntity.noContent().build();
+    }
 }

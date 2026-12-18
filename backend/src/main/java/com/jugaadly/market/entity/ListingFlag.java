@@ -4,7 +4,6 @@ import java.time.LocalDateTime;
 
 import org.hibernate.annotations.CreationTimestamp;
 
-import com.jugaadly.market.enums.FlagReason;
 import com.jugaadly.market.enums.FlagStatus;
 
 import jakarta.persistence.*;
@@ -27,9 +26,9 @@ public class ListingFlag {
     @Column(name = "reporter_id", nullable = false)
     private Long reporterId;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 80, columnDefinition = "VARCHAR(80)")
-    private FlagReason reason;
+    // Historical rows may contain free-form reason text; preserve it verbatim.
+    @Column(nullable = false, length = 80)
+    private String reason;
 
     @Column(columnDefinition = "TEXT")
     private String details;

@@ -11,6 +11,8 @@ public record OfferResponse(
     Long requestId,
     Long offeredByUserId,
     BigDecimal offeredQty,
+    BigDecimal offeredUnitPrice,
+    BigDecimal totalAmount,
     String terms,
     OfferStatus responseStatus,
     Integer offerVersion,

@@ -40,6 +40,8 @@ public record ListingResponse(
 
     BigDecimal quantityExchanged,
 
+    BigDecimal pricePerUnit,
+
     Unit unit,
 
     ConditionGrade conditionGrade,

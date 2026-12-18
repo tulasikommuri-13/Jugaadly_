@@ -1,4 +1,5 @@
-USE jugaadly;
+
+USE Jugaadly;
 
 -- ==========================================
 -- 1. USERS (4 suppliers, 2 buyers, 1 admin)
@@ -26,19 +27,14 @@ INSERT INTO business_profiles
 VALUES
 (1, 'Mohan Spintex India Ltd.', 'Textile Manufacturing',
  'VERIFIED', 'Vijayawada', 'Gunadala, Vijayawada, Andhra Pradesh'),
-
 (2, 'Radhe Krishna Plastic Scrap', 'Plastic Recycling',
  'VERIFIED', 'Vijayawada', 'Auto Nagar, Vijayawada, Andhra Pradesh'),
-
 (3, 'Taj Scrap Dealers', 'Metal Recycling',
  'VERIFIED', 'Vijayawada', 'Governor Peta, Vijayawada, Andhra Pradesh'),
-
 (4, 'VVNR Waste Paper', 'Paper Recycling',
  'PENDING', 'Vijayawada', 'Bavajipet, Vijayawada, Andhra Pradesh'),
-
 (5, 'Green Craft Industries', 'Craft Manufacturing',
  'VERIFIED', 'Vijayawada', 'Kanuru, Vijayawada, Andhra Pradesh'),
-
 (6, 'Eco Reuse Solutions', 'Recycling',
  'PENDING', 'Vijayawada', 'Bhavanipuram, Vijayawada, Andhra Pradesh');
 
@@ -149,13 +145,9 @@ INSERT INTO offer_history
  terms, response_status, offer_version)
 VALUES
 (1, 5, 30, 'Requesting 30 kg of cotton fabric', 'SUPERSEDED', 1),
-
 (1, 1, 25, 'Supplier can provide 25 kg', 'ACCEPTED', 2),
-
 (2, 6, 40, 'Requesting 40 kg of plastic scrap', 'PENDING', 1),
-
 (3, 5, 30, 'Requesting 30 kg of metal scrap', 'PENDING', 1),
-
 (4, 6, 20, 'Requesting 20 kg of waste paper', 'PENDING', 1);
 
 
@@ -176,8 +168,8 @@ VALUES
 -- ==========================================
 
 -- Request 1 reserves 25 kg.
--- Completed exchange converts the reserved
--- quantity into exchanged quantity.
+-- The completed exchange converts the reserved quantity
+-- into exchanged quantity.
 
 INSERT INTO inventory_movements
 (listing_id, exchange_id, movement_type, quantity)
@@ -214,6 +206,10 @@ VALUES
  'Please verify the material description and quality.',
  'UNDER_REVIEW', '2026-12-17 15:00:00');
 
+UPDATE material_listings
+SET status = 'FLAGGED'
+WHERE id = 2;
+
 
 -- ==========================================
 -- 13. MODERATION ACTIONS
@@ -225,19 +221,12 @@ VALUES
 (2, 7, 1, 'CORRECTION_REQUESTED',
  'Listing description reviewed. Supplier asked to update details.');
 
-UPDATE material_listings
-SET status = 'FLAGGED'
-WHERE id = 2;
-
 
 -- ==========================================
 -- 14. DISPUTE RESOLUTIONS
 -- ==========================================
 
--- No initial dispute resolution records.
--- Exchange 1 is completed successfully.
--- Dispute records will be created through
--- the admin dispute resolution API.
+-- Exchange 1 confirms matching quantities, so no dispute resolution is seeded.
 
 
 -- ==========================================
@@ -252,15 +241,15 @@ VALUES
  'REQUEST_CREATED', 1, FALSE),
 
 (5, 'Exchange Accepted',
- 'Your request for 25 kg of cotton fabric has been accepted.',
- 'OFFER_ACCEPTED', 1, FALSE),
+ 'Your request for cotton fabric has been accepted.',
+ 'REQUEST_ACCEPTED', 1, FALSE),
 
 (1, 'Handover Confirmation',
  'The buyer has submitted their handover confirmation.',
- 'HANDOVER_PENDING', 1, FALSE),
+ 'HANDOVER_CONFIRMED', 1, FALSE),
 
-(5, 'Exchange Completed',
- 'Your exchange of 25 kg has been completed successfully.',
+(5, 'Exchange Update',
+ 'Your quantity discrepancy has been recorded for review.',
  'EXCHANGE_COMPLETED', 1, FALSE),
 
 (6, 'Request Submitted',
@@ -289,3 +278,4 @@ SELECT * FROM listing_flags;
 SELECT * FROM moderation_actions;
 SELECT * FROM dispute_resolutions;
 SELECT * FROM notifications;
+

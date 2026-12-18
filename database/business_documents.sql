@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS business_documents (
 
     resource_type VARCHAR(20) NOT NULL,
 
-    original_filename VARCHAR(255),
+    original_filename VARCHAR(255) NOT NULL,
 
     uploaded_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
 

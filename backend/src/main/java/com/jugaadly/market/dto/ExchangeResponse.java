@@ -19,8 +19,16 @@ public record ExchangeResponse(
     String supplierName,
 
     BigDecimal agreedQty,
+    String unit,
+    BigDecimal agreedUnitPrice,
+    BigDecimal totalAmount,
+    java.math.BigDecimal latitude,
+    java.math.BigDecimal longitude,
     LocalDateTime pickupSlot,
     String collectionLocation,
+
+    HandoverConfirmationResponse supplierConfirmation,
+    HandoverConfirmationResponse buyerConfirmation,
 
     ExchangeStatus status,
 

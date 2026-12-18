@@ -1,6 +1,6 @@
 
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { LoaderCircle } from "lucide-react";
 import toast from "react-hot-toast";
 
@@ -11,6 +11,7 @@ import { getApiError } from "../../utils/apiError";
 export default function Register() {
 
   const navigate = useNavigate();
+  const location = useLocation();
   const { register } = useAuth();
 
   const [form, setForm] = useState({
@@ -69,7 +70,7 @@ export default function Register() {
 
       toast.success("Account created successfully");
 
-      navigate("/login", { replace: true });
+      navigate(`/login${location.search}`, { replace: true });
 
     } catch (err) {
 

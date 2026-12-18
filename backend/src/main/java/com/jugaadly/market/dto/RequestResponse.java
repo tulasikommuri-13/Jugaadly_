@@ -18,6 +18,10 @@ public record RequestResponse(
     String supplierName,
 
     BigDecimal requestedQty,
+    BigDecimal quotedUnitPrice,
+    BigDecimal totalAmount,
+    LocalDateTime preferredPickupSlot,
+    String buyerMessage,
     RequestStatus status,
 
     OfferResponse latestOffer,

@@ -10,4 +10,7 @@ public interface ListingImageRepository
         extends JpaRepository<ListingImage, Long> {
 
     List<ListingImage> findByListingIdOrderByIdAsc(Long listingId);
+
+    java.util.Optional<ListingImage> findByIdAndListingId(
+            Long id, Long listingId);
 }

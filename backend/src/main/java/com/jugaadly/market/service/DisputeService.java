@@ -17,11 +17,13 @@ import com.jugaadly.market.dto.Stock;
 import com.jugaadly.market.entity.DisputeResolution;
 import com.jugaadly.market.entity.Exchange;
 import com.jugaadly.market.entity.ExchangeRequest;
+import com.jugaadly.market.entity.HandoverConfirmation;
 import com.jugaadly.market.entity.InventoryMovement;
 import com.jugaadly.market.entity.MaterialListing;
 import com.jugaadly.market.enums.ExchangeStatus;
 import com.jugaadly.market.enums.ListingStatus;
 import com.jugaadly.market.enums.MovementType;
+import com.jugaadly.market.enums.ParticipantRole;
 import com.jugaadly.market.enums.RequestStatus;
 import com.jugaadly.market.event.RealtimeEvent;
 import com.jugaadly.market.mapper.ExchangeMapper;
@@ -30,6 +32,7 @@ import com.jugaadly.market.repository.ExchangeRepository;
 import com.jugaadly.market.repository.ExchangeRequestRepository;
 import com.jugaadly.market.repository.InventoryMovementRepository;
 import com.jugaadly.market.repository.MaterialListingRepository;
+import com.jugaadly.market.repository.HandoverConfirmationRepository;
 
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
@@ -42,6 +45,7 @@ public class DisputeService {
     private final ExchangeRepository exchanges;
     private final ExchangeRequestRepository requests;
     private final MaterialListingRepository listings;
+    private final HandoverConfirmationRepository confirmations;
     private final InventoryMovementRepository movements;
     private final InventoryService inventory;
     private final ExchangeMapper mapper;
@@ -64,7 +68,7 @@ public class DisputeService {
                         ExchangeStatus.VERIFICATION_REQUIRED))
                 .getResultList()
                 .stream()
-                .map(mapper::toResponse)
+                .map(this::toResponse)
                 .toList();
     }
 
@@ -209,7 +213,7 @@ public class DisputeService {
                         exchangeId,
                         "DISPUTE_RESOLUTION_UPDATED"));
 
-        return mapper.toResponse(exchange);
+        return toResponse(exchange);
     }
 
     private void completeExchange(
@@ -242,6 +246,18 @@ public class DisputeService {
         movements.flush();
 
         updateListingStatus(listing);
+    }
+
+    private ExchangeResponse toResponse(Exchange exchange) {
+        HandoverConfirmation supplier = confirmations
+                .findByExchangeIdAndParticipantRole(
+                        exchange.getId(), ParticipantRole.SUPPLIER)
+                .orElse(null);
+        HandoverConfirmation buyer = confirmations
+                .findByExchangeIdAndParticipantRole(
+                        exchange.getId(), ParticipantRole.BUYER)
+                .orElse(null);
+        return mapper.toResponse(exchange, supplier, buyer);
     }
 
     private void updateListingStatus(MaterialListing listing) {

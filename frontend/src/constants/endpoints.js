@@ -44,6 +44,7 @@ export const ENDPOINTS = {
   READ_NOTIFICATION: (id) => `/api/notifications/${id}/read`,
 
   // Moderation
+  ADMIN_USERS: "/api/admin/users",
   REPORT_LISTING: (id) => `/api/material-listings/${id}/flags`,
   ADMIN_FLAGS: "/api/admin/flags",
   ADMIN_FLAG: (id) => `/api/admin/flags/${id}`,

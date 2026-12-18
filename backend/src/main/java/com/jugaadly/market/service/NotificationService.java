@@ -1,111 +1,80 @@
 package com.jugaadly.market.service;
 
 import java.util.List;
-import java.util.Map;
 
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.jugaadly.market.dto.NotificationResponse;
 import com.jugaadly.market.entity.Notification;
-import com.jugaadly.market.event.EmailNotificationEvent;
-import com.jugaadly.market.event.RealtimeEvent;
 import com.jugaadly.market.repository.NotificationRepository;
 import com.jugaadly.market.repository.UserRepository;
+import com.jugaadly.market.event.RealtimeEvent;
+import com.jugaadly.market.event.MarketplaceEmailEvent;
 
 import lombok.RequiredArgsConstructor;
 
 @Service
 @RequiredArgsConstructor
 public class NotificationService {
-
-    private final NotificationRepository repo;
-
-    private final UserRepository userRepository;
-
-    private final ApplicationEventPublisher publisher;
+    private final NotificationRepository notifications;
+    private final ApplicationEventPublisher events;
+    private final UserRepository users;
 
     @Transactional
-    public void notify(Long userId, String title,
-            String message, String eventType,
-            Long referenceId) {
+    public void create(Long userId, String title, String message,
+            String eventType, Long referenceId) {
+        Notification notification = new Notification();
+        notification.setUserId(userId);
+        notification.setTitle(title);
+        notification.setMessage(message);
+        notification.setEventType(eventType);
+        notification.setReferenceId(referenceId);
+        notifications.save(notification);
+        events.publishEvent(new RealtimeEvent("NOTIFICATION_CREATED",
+                toResponse(notification), List.of(userId)));
+        if (List.of("REQUEST_CREATED", "REQUEST_ACCEPTED", "REQUEST_REJECTED",
+                "PICKUP_SCHEDULE_UPDATED", "EXCHANGE_COMPLETED").contains(eventType)) {
+            users.findById(userId).map(user -> user.getEmail())
+                    .filter(email -> email != null && !email.isBlank())
+                    .ifPresent(email -> events.publishEvent(
+                            new MarketplaceEmailEvent(email, title, message)));
+        }
+    }
 
-        Notification n = new Notification();
-
-        n.setUserId(userId);
-        n.setTitle(title);
-        n.setMessage(message);
-        n.setEventType(eventType);
-        n.setReferenceId(referenceId);
-        n.setRead(false);
-
-        repo.saveAndFlush(n);
-
-        publisher.publishEvent(new RealtimeEvent(
-
-                "NOTIFICATION_UPDATED",
-
-                Map.of(
-                        "notificationId", n.getId(),
-                        "reason", "CREATED"),
-
-                List.of(userId)));
-
-        userRepository.findById(userId)
-                .filter(user -> Boolean.TRUE.equals(user.getActive()))
-                .ifPresent(user -> {
-
-                    publisher.publishEvent(
-                            new EmailNotificationEvent(
-
-                                    user.getEmail(),
-
-                                    "Jugaadly - " + title,
-
-                                    "Hello " + user.getName() + ",\n\n"
-                                            + message
-                                            + "\n\nRegards,\n"
-                                            + "Team Jugaadly"));
-                });
+    /** Alias retained for the imported teammate modules. */
+    @Transactional
+    public void notify(Long userId, String title, String message,
+            String eventType, Long referenceId) {
+        create(userId, title, message, eventType, referenceId);
     }
 
     @Transactional(readOnly = true)
-    public Page<Notification> mine(
-            Long userId, Pageable pageable) {
-
-        return repo.findByUserIdOrderByCreatedAtDesc(
-                userId, pageable);
+    public List<NotificationResponse> mine(Long userId) {
+        return notifications.findByUserIdOrderByCreatedAtDesc(userId)
+                .stream().map(this::toResponse).toList();
     }
 
     @Transactional
-    public void markRead(Long id, Long userId) {
-
-        Notification n = repo.findById(id)
-                .filter(x -> x.getUserId().equals(userId))
+    public NotificationResponse markRead(Long id, Long userId) {
+        Notification notification = notifications.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Notification not found"));
-
-        if (Boolean.TRUE.equals(n.getRead())) {
-            return;
+                        HttpStatus.NOT_FOUND, "Notification not found"));
+        if (!notification.getUserId().equals(userId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN, "This notification belongs to another user");
         }
+        notification.setRead(true);
+        return toResponse(notification);
+    }
 
-        n.setRead(true);
-
-        repo.saveAndFlush(n);
-
-        publisher.publishEvent(new RealtimeEvent(
-
-                "NOTIFICATION_UPDATED",
-
-                Map.of(
-                        "notificationId", n.getId(),
-                        "reason", "READ"),
-
-                List.of(userId)));
+    private NotificationResponse toResponse(Notification notification) {
+        return new NotificationResponse(notification.getId(),
+                notification.getTitle(), notification.getMessage(),
+                notification.getEventType(), notification.getReferenceId(),
+                notification.isRead(), notification.getCreatedAt());
     }
 }

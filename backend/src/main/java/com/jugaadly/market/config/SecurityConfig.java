@@ -31,83 +31,37 @@ public class SecurityConfig {
     private List<String> allowedOrigins;
 
     @Bean
-    SecurityFilterChain filterChain(HttpSecurity http)
-            throws Exception {
-
-        http.csrf(csrf -> csrf.disable())
+    SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+        http
+            .csrf(csrf -> csrf.disable())
             .cors(Customizer.withDefaults())
-            .sessionManagement(s ->
-                    s.sessionCreationPolicy(
-                            SessionCreationPolicy.STATELESS))
-
+            .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(a -> a
-
-                    .requestMatchers("/error").permitAll()
-
-                    .requestMatchers("/api/auth/**").permitAll()
-
-                    .requestMatchers(
-                            HttpMethod.GET,
-                            "/ws").permitAll()
-
-                    .requestMatchers(
-                            HttpMethod.GET,
-                            "/api/categories",
-                            "/api/material-listings",
-                            "/api/material-listings/*",
-                            "/api/material-listings/*/images")
-                    .permitAll()
-
-                    .requestMatchers("/api/admin/**")
-                    .hasRole("ADMIN")
-
-                    .anyRequest().authenticated())
-
+            		.requestMatchers("/error").permitAll() 
+                .requestMatchers("/api/auth/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/ws", "/ws/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/categories",
+                        "/api/material-listings", "/api/material-listings/*",
+                        "/api/material-listings/*/images").permitAll()
+                .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                .requestMatchers("/api/reports/**").hasRole("ADMIN")
+                .anyRequest().authenticated())
             .exceptionHandling(e -> e
-
-                    .authenticationEntryPoint(
-                            (req, res, ex) ->
-                                    res.sendError(
-                                            401, "Unauthorized"))
-
-                    .accessDeniedHandler(
-                            (req, res, ex) ->
-                                    res.sendError(
-                                            403, "Forbidden")))
-
-            .addFilterBefore(
-                    jwtAuthFilter,
-                    UsernamePasswordAuthenticationFilter.class);
+                .authenticationEntryPoint((req, res, ex) -> res.sendError(401, "Unauthorized"))
+                .accessDeniedHandler((req, res, ex) -> res.sendError(403, "Forbidden")))
+            .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
     }
 
     @Bean
     CorsConfigurationSource corsConfigurationSource() {
-
         CorsConfiguration c = new CorsConfiguration();
-
         c.setAllowedOrigins(allowedOrigins);
-
-        c.setAllowedMethods(
-                List.of(
-                        "GET",
-                        "POST",
-                        "PUT",
-                        "PATCH",
-                        "DELETE",
-                        "OPTIONS"));
-
-        c.setAllowedHeaders(
-                List.of(
-                        "Authorization",
-                        "Content-Type"));
-
-        UrlBasedCorsConfigurationSource s =
-                new UrlBasedCorsConfigurationSource();
-
+        c.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+        c.setAllowedHeaders(List.of("Authorization", "Content-Type"));
+        UrlBasedCorsConfigurationSource s = new UrlBasedCorsConfigurationSource();
         s.registerCorsConfiguration("/**", c);
-
         return s;
     }
 }

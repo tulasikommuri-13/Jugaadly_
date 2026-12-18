@@ -7,9 +7,10 @@ CREATE TABLE users (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(120) NOT NULL,
     email VARCHAR(255) NOT NULL UNIQUE,
+    google_id VARCHAR(255) NULL UNIQUE,
     password_hash VARCHAR(255) NOT NULL,
     phone VARCHAR(25),
-    role VARCHAR(30) NOT NULL DEFAULT 'user',
+    role VARCHAR(30) NOT NULL DEFAULT 'USER',
     active BOOLEAN NOT NULL DEFAULT TRUE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -22,7 +23,7 @@ CREATE TABLE business_profiles (
     user_id BIGINT UNSIGNED NOT NULL UNIQUE,
     organization_name VARCHAR(180) NOT NULL,
     business_type VARCHAR(100),
-    verification_status VARCHAR(30) DEFAULT 'pending',
+    verification_status VARCHAR(30) DEFAULT 'PENDING',
     service_area VARCHAR(255),
     address TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -30,6 +31,20 @@ CREATE TABLE business_profiles (
         ON UPDATE CURRENT_TIMESTAMP,
     FOREIGN KEY (user_id) REFERENCES users(id)
         ON UPDATE CASCADE ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE business_documents (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    business_profile_id BIGINT UNSIGNED NOT NULL,
+    document_type VARCHAR(50) NOT NULL,
+    public_id VARCHAR(512) NOT NULL,
+    resource_type VARCHAR(20) NOT NULL,
+    original_filename VARCHAR(255) NOT NULL,
+    uploaded_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_business_document_profile
+        FOREIGN KEY (business_profile_id) REFERENCES business_profiles(id)
+        ON DELETE RESTRICT ON UPDATE CASCADE,
+    INDEX idx_business_document_profile (business_profile_id)
 ) ENGINE=InnoDB;
 
 -- 3. CATEGORIES
@@ -75,7 +90,7 @@ CREATE TABLE material_listings (
     available_from DATE,
     available_until DATE,
     pickup_details TEXT,
-    status VARCHAR(30) DEFAULT 'draft',
+    status VARCHAR(30) DEFAULT 'DRAFT',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         ON UPDATE CURRENT_TIMESTAMP,
@@ -128,7 +143,7 @@ CREATE TABLE exchange_requests (
     listing_id BIGINT UNSIGNED NOT NULL,
     buyer_id BIGINT UNSIGNED NOT NULL,
     requested_qty DECIMAL(12,3) NOT NULL,
-    status VARCHAR(30) DEFAULT 'pending',
+    status VARCHAR(30) DEFAULT 'PENDING',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         ON UPDATE CURRENT_TIMESTAMP,
@@ -142,6 +157,24 @@ CREATE TABLE exchange_requests (
     INDEX idx_requests_status (status)
 ) ENGINE=InnoDB;
 
+CREATE TABLE chat_messages (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    request_id BIGINT UNSIGNED NOT NULL,
+    sender_id BIGINT UNSIGNED NOT NULL,
+    client_message_id CHAR(36) NOT NULL,
+    message_text TEXT NOT NULL,
+    is_read BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    read_at DATETIME NULL,
+    UNIQUE (request_id, sender_id, client_message_id),
+    FOREIGN KEY (request_id) REFERENCES exchange_requests(id)
+        ON UPDATE CASCADE ON DELETE CASCADE,
+    FOREIGN KEY (sender_id) REFERENCES users(id)
+        ON UPDATE CASCADE ON DELETE RESTRICT,
+    INDEX idx_chat_request_id (request_id, id),
+    INDEX idx_chat_sender_created (sender_id, created_at)
+) ENGINE=InnoDB;
+
 -- 9. OFFER HISTORY
 -- All offers use the unit of the original listing.
 CREATE TABLE offer_history (
@@ -150,7 +183,7 @@ CREATE TABLE offer_history (
     offered_by_user_id BIGINT UNSIGNED NOT NULL,
     offered_qty DECIMAL(12,3) NOT NULL,
     terms TEXT,
-    response_status VARCHAR(30) DEFAULT 'pending',
+    response_status VARCHAR(30) DEFAULT 'PENDING',
     offer_version INT UNSIGNED NOT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     CHECK (offered_qty > 0),
@@ -171,7 +204,7 @@ CREATE TABLE exchanges (
     agreed_qty DECIMAL(12,3) NOT NULL,
     pickup_slot DATETIME,
     collection_location VARCHAR(255),
-    status VARCHAR(30) DEFAULT 'confirmed',
+    status VARCHAR(30) DEFAULT 'SCHEDULE_PENDING',
     completed_at DATETIME,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -208,7 +241,7 @@ CREATE TABLE listing_flags (
     reporter_id BIGINT UNSIGNED NOT NULL,
     reason VARCHAR(80) NOT NULL,
     details TEXT,
-    status VARCHAR(30) DEFAULT 'open',
+    status VARCHAR(30) DEFAULT 'OPEN',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     reviewed_at DATETIME,
     FOREIGN KEY (listing_id) REFERENCES material_listings(id)

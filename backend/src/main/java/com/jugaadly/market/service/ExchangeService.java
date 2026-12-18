@@ -1,45 +1,45 @@
 package com.jugaadly.market.service;
 
-import java.io.IOException;
 import java.math.BigDecimal;
+import java.io.IOException;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
-import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.multipart.MultipartFile;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.multipart.MultipartFile;
 
-import com.jugaadly.market.dto.ExchangeResponse;
-import com.jugaadly.market.dto.HandoverRequest;
-import com.jugaadly.market.dto.ScheduleRequest;
-import com.jugaadly.market.dto.Stock;
+import jakarta.persistence.EntityManager;
 
 import com.jugaadly.market.entity.Exchange;
+import com.jugaadly.market.entity.ExchangeRequest;
+import com.jugaadly.market.entity.MaterialListing;
 import com.jugaadly.market.entity.HandoverConfirmation;
 import com.jugaadly.market.entity.InventoryMovement;
-import com.jugaadly.market.entity.MaterialListing;
+
+import com.jugaadly.market.dto.ExchangeResponse;
+import com.jugaadly.market.dto.ScheduleRequest;
+import com.jugaadly.market.dto.HandoverRequest;
+import com.jugaadly.market.dto.Stock;
 
 import com.jugaadly.market.enums.ExchangeStatus;
-import com.jugaadly.market.enums.ListingStatus;
-import com.jugaadly.market.enums.MovementType;
-import com.jugaadly.market.enums.ParticipantRole;
 import com.jugaadly.market.enums.RequestStatus;
-
-import com.jugaadly.market.event.RealtimeEvent;
-import com.jugaadly.market.mapper.ExchangeMapper;
+import com.jugaadly.market.enums.ParticipantRole;
+import com.jugaadly.market.enums.MovementType;
+import com.jugaadly.market.enums.ListingStatus;
 
 import com.jugaadly.market.repository.ExchangeRepository;
 import com.jugaadly.market.repository.ExchangeRequestRepository;
+import com.jugaadly.market.repository.MaterialListingRepository;
 import com.jugaadly.market.repository.HandoverConfirmationRepository;
 import com.jugaadly.market.repository.InventoryMovementRepository;
-import com.jugaadly.market.repository.MaterialListingRepository;
 
-import jakarta.persistence.EntityManager;
+import com.jugaadly.market.mapper.ExchangeMapper;
+
 import lombok.RequiredArgsConstructor;
 
 @Service
@@ -55,21 +55,20 @@ public class ExchangeService {
     private final ExchangeMapper mapper;
     private final EntityManager entityManager;
     private final NotificationService notifications;
-    private final ApplicationEventPublisher events;
     private final PrivateUploadService privateUploadService;
 
-    // Get all exchanges of logged-in user
+    // View all exchanges of logged-in user
 
     @Transactional(readOnly = true)
     public List<ExchangeResponse> mine(Long userId) {
 
         return exchanges.findMine(userId)
                 .stream()
-                .map(mapper::toResponse)
+                .map(this::toResponse)
                 .toList();
     }
 
-    // Get exchange by ID
+    // View a particular exchange
 
     @Transactional(readOnly = true)
     public ExchangeResponse get(Long id, Long userId) {
@@ -78,10 +77,10 @@ public class ExchangeService {
 
         checkParticipant(ex, userId);
 
-        return mapper.toResponse(ex);
+        return toResponse(ex);
     }
 
-    // Schedule material pickup
+    // Schedule pickup
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ExchangeResponse schedule(
@@ -93,11 +92,17 @@ public class ExchangeService {
 
         checkParticipant(ex, userId);
 
+        if (!ex.getRequest().getListing().getSupplier().getId()
+                .equals(userId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Only the supplier can schedule or update pickup");
+        }
+
         if (ex.getStatus() != ExchangeStatus.SCHEDULE_PENDING
                 && ex.getStatus() != ExchangeStatus.SCHEDULED) {
 
-            throw conflict(
-                    "Exchange cannot be scheduled in its current status");
+            throw conflict("Exchange cannot be scheduled");
         }
 
         if (dto.pickupSlot() == null
@@ -114,19 +119,16 @@ public class ExchangeService {
 
         exchanges.save(ex);
 
-        notifications.notify(
-                otherParty(ex, userId),
-                "Pickup Scheduled",
-                "The material pickup has been scheduled.",
-                "PICKUP_SCHEDULED",
-                ex.getId());
+        Long buyerId = ex.getRequest().getBuyer().getId();
+        notifications.create(buyerId, "Pickup schedule updated",
+                "Pickup for " + ex.getRequest().getListing().getTitle()
+                        + " is scheduled for " + dto.pickupSlot() + ".",
+                "PICKUP_SCHEDULE_UPDATED", ex.getRequest().getId());
 
-        publishUpdate(ex, "PICKUP_SCHEDULED");
-
-        return mapper.toResponse(ex);
+        return toResponse(ex);
     }
 
-    // Existing JSON handover support
+    // Confirm handover
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ExchangeResponse handover(
@@ -137,14 +139,12 @@ public class ExchangeService {
         return handover(id, userId, dto, null);
     }
 
-    // Handover with optional proof image
-
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ExchangeResponse handover(
             Long id,
             Long userId,
             HandoverRequest dto,
-            MultipartFile file) {
+            MultipartFile proofFile) {
 
         Exchange ex = lockExchange(id);
 
@@ -154,18 +154,19 @@ public class ExchangeService {
                 && ex.getStatus() != ExchangeStatus.HANDOVER_PENDING) {
 
             throw conflict(
-                    "Exchange is not ready for handover");
+                    "Exchange is not open for handover");
         }
+
+        ExchangeRequest request = ex.getRequest();
 
         MaterialListing listing = listings
                 .findByIdForUpdate(
-                        ex.getRequest().getListing().getId())
-                .orElseThrow(() ->
-                        notFound("Listing not found"));
+                        request.getListing().getId())
+                .orElseThrow(() -> notFound("Listing not found"));
 
         ParticipantRole role;
 
-        if (ex.getRequest().getBuyer().getId().equals(userId)) {
+        if (request.getBuyer().getId().equals(userId)) {
 
             role = ParticipantRole.BUYER;
 
@@ -181,116 +182,93 @@ public class ExchangeService {
                     "You have already confirmed the handover");
         }
 
-        BigDecimal actualQty = dto.actualQty();
-
-        if (actualQty == null || actualQty.signum() <= 0) {
+        if (dto.actualQty() == null
+                || dto.actualQty().signum() <= 0) {
 
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Actual quantity must be greater than zero");
+                    "Actual quantity must be positive");
         }
 
-        if (actualQty.compareTo(ex.getAgreedQty()) > 0) {
+        if (dto.actualQty().compareTo(ex.getAgreedQty()) > 0) {
 
             throw conflict(
                     "Actual quantity cannot exceed agreed quantity");
         }
 
-        // Do not accept arbitrary external proof URLs
-
-        if (dto.proofUrl() != null
-                && !dto.proofUrl().isBlank()) {
-
+        if (dto.proofUrl() != null && !dto.proofUrl().isBlank()) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Upload proof using multipart file");
+                    "Upload proof using the secure multipart file field");
         }
 
         HandoverConfirmation confirmation =
                 new HandoverConfirmation();
 
-        confirmation.setExchangeId(ex.getId());
+        confirmation.setExchangeId(id);
         confirmation.setConfirmedByUserId(userId);
         confirmation.setParticipantRole(role);
-        confirmation.setActualQty(actualQty);
+        confirmation.setActualQty(dto.actualQty());
         confirmation.setNotes(dto.notes());
-
-        // Upload proof privately to Cloudinary
-
-        if (file != null && !file.isEmpty()) {
-
+        if (proofFile != null && !proofFile.isEmpty()) {
             try {
-
-                Map<String, Object> upload =
-                        privateUploadService.upload(
-                                file,
-                                "jugaadly/handover/" + id
-                                        + "/" + userId,
-                                false);
-
-                confirmation.setProofUrl(
-                        (String) upload.get("public_id"));
-
-            } catch (IOException e) {
-
+                Map<String, Object> upload = privateUploadService.upload(
+                        proofFile,
+                        "jugaadly/handover/" + id + "/" + userId,
+                        false);
+                confirmation.setProofUrl((String) upload.get("public_id"));
+            } catch (IOException failure) {
                 throw new ResponseStatusException(
                         HttpStatus.BAD_GATEWAY,
-                        "Proof upload failed",
-                        e);
+                        "Handover proof upload failed",
+                        failure);
             }
-
         } else {
-
             confirmation.setProofUrl(null);
         }
 
         confirmations.saveAndFlush(confirmation);
 
-        List<HandoverConfirmation> allConfirmations =
-                confirmations.findByExchangeId(ex.getId());
+        List<HandoverConfirmation> all =
+                confirmations.findByExchangeId(id);
 
-        // Wait for the second participant
+        // First participant confirmation
 
-        if (allConfirmations.size() < 2) {
+        if (all.size() == 1) {
 
             ex.setStatus(ExchangeStatus.HANDOVER_PENDING);
 
             exchanges.save(ex);
 
-            notifications.notify(
-                    otherParty(ex, userId),
-                    "Handover Confirmation Pending",
-                    "The other participant has confirmed the handover. "
-                    + "Please submit your confirmation.",
-                    "HANDOVER_PENDING",
-                    ex.getId());
+            Long recipientId = role == ParticipantRole.BUYER
+                    ? request.getListing().getSupplier().getId()
+                    : request.getBuyer().getId();
+            notifications.create(recipientId, "Confirmation received",
+                    (role == ParticipantRole.BUYER ? "Buyer" : "Supplier")
+                            + " confirmed the exchange handover.",
+                    role == ParticipantRole.BUYER
+                            ? "RECEIPT_CONFIRMED" : "HANDOVER_CONFIRMED",
+                    request.getId());
 
-            publishUpdate(ex, "HANDOVER_PENDING");
-
-            return mapper.toResponse(ex);
+            return toResponse(ex);
         }
 
-        HandoverConfirmation supplierConfirmation =
-                confirmations.findByExchangeIdAndParticipantRole(
-                        ex.getId(),
-                        ParticipantRole.SUPPLIER)
+        // Both participants confirmed
+
+        HandoverConfirmation supplier = confirmations
+                .findByExchangeIdAndParticipantRole(
+                        id, ParticipantRole.SUPPLIER)
                 .orElseThrow(() ->
                         conflict("Supplier confirmation missing"));
 
-        HandoverConfirmation buyerConfirmation =
-                confirmations.findByExchangeIdAndParticipantRole(
-                        ex.getId(),
-                        ParticipantRole.BUYER)
+        HandoverConfirmation buyer = confirmations
+                .findByExchangeIdAndParticipantRole(
+                        id, ParticipantRole.BUYER)
                 .orElseThrow(() ->
                         conflict("Buyer confirmation missing"));
 
-        BigDecimal supplierQty =
-                supplierConfirmation.getActualQty();
-
-        BigDecimal buyerQty =
-                buyerConfirmation.getActualQty();
-
-        // Complete exchange if quantities match
+        BigDecimal supplierQty = supplier.getActualQty();
+        BigDecimal buyerQty = buyer.getActualQty();
 
         if (supplierQty.compareTo(buyerQty) == 0) {
 
@@ -304,8 +282,8 @@ public class ExchangeService {
                             MovementType.COMPLETE,
                             supplierQty));
 
-            BigDecimal leftover =
-                    ex.getAgreedQty().subtract(supplierQty);
+            BigDecimal leftover = ex.getAgreedQty()
+                    .subtract(supplierQty);
 
             if (leftover.signum() > 0) {
 
@@ -321,39 +299,28 @@ public class ExchangeService {
 
             updateListingStatus(listing);
 
-            exchanges.save(ex);
-
-            notifyBoth(
-                    ex,
-                    "Exchange Completed",
-                    "Both participants have confirmed the handover. "
-                    + "The exchange is completed successfully.",
-                    "EXCHANGE_COMPLETED");
-
-            publishUpdate(ex, "EXCHANGE_COMPLETED");
-
         } else {
 
-            // Quantity mismatch creates a dispute
-
             ex.setStatus(ExchangeStatus.DISPUTED);
-
-            exchanges.save(ex);
-
-            notifyBoth(
-                    ex,
-                    "Exchange Disputed",
-                    "The confirmed quantities do not match. "
-                    + "The exchange requires admin review.",
-                    "EXCHANGE_DISPUTED");
-
-            publishUpdate(ex, "EXCHANGE_DISPUTED");
         }
 
-        return mapper.toResponse(ex);
-    }
+        exchanges.save(ex);
 
-    // Secure handover proof retrieval
+        String eventTitle = ex.getStatus() == ExchangeStatus.COMPLETED
+                ? "Exchange completed" : "Exchange quantity disputed";
+        String eventMessage = ex.getStatus() == ExchangeStatus.COMPLETED
+                ? "The exchange for " + listing.getTitle() + " is complete."
+                : "The confirmed quantities differ for " + listing.getTitle()
+                        + ". The exchange is marked disputed.";
+        String eventType = ex.getStatus() == ExchangeStatus.COMPLETED
+                ? "EXCHANGE_COMPLETED" : "EXCHANGE_DISPUTED";
+        notifications.create(request.getBuyer().getId(), eventTitle,
+                eventMessage, eventType, request.getId());
+        notifications.create(listing.getSupplier().getId(), eventTitle,
+                eventMessage, eventType, request.getId());
+
+        return toResponse(ex);
+    }
 
     @Transactional(readOnly = true)
     public String getHandoverProof(
@@ -361,36 +328,22 @@ public class ExchangeService {
             Long userId,
             ParticipantRole role,
             boolean admin) {
+        Exchange exchange = findExchange(exchangeId);
+        if (!admin) checkParticipant(exchange, userId);
 
-        Exchange ex = findExchange(exchangeId);
-
-        if (!admin) {
-            checkParticipant(ex, userId);
-        }
-
-        HandoverConfirmation confirmation =
-                confirmations.findByExchangeIdAndParticipantRole(
-                        exchangeId, role)
-                .orElseThrow(() ->
-                        notFound("Handover confirmation not found"));
-
+        HandoverConfirmation confirmation = confirmations
+                .findByExchangeIdAndParticipantRole(exchangeId, role)
+                .orElseThrow(() -> notFound("Handover confirmation not found"));
         String publicId = confirmation.getProofUrl();
-
-        String expectedPrefix =
-                "jugaadly/handover/" + exchangeId + "/"
+        String expectedPrefix = "jugaadly/handover/" + exchangeId + "/"
                 + confirmation.getConfirmedByUserId() + "/";
-
-        if (publicId == null ||
-                !publicId.startsWith(expectedPrefix)) {
-
+        if (publicId == null || !publicId.startsWith(expectedPrefix)) {
             throw notFound("Private handover proof not found");
         }
-
-        return privateUploadService.downloadUrl(
-                publicId, "image");
+        return privateUploadService.downloadUrl(publicId, "image");
     }
 
-    // Cancel exchange
+    // Cancel exchange before handover
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ExchangeResponse cancel(Long id, Long userId) {
@@ -403,18 +356,20 @@ public class ExchangeService {
                 && ex.getStatus() != ExchangeStatus.SCHEDULED) {
 
             throw conflict(
-                    "Exchange cannot be cancelled in its current status");
+                    "Exchange cannot be cancelled at this stage");
         }
 
         if (!confirmations.findByExchangeId(id).isEmpty()) {
 
             throw conflict(
-                    "Exchange cannot be cancelled after handover confirmation");
+                    "Handover has already started");
         }
+
+        ExchangeRequest request = ex.getRequest();
 
         MaterialListing listing = listings
                 .findByIdForUpdate(
-                        ex.getRequest().getListing().getId())
+                        request.getListing().getId())
                 .orElseThrow(() ->
                         notFound("Listing not found"));
 
@@ -425,35 +380,30 @@ public class ExchangeService {
                         MovementType.RELEASE,
                         ex.getAgreedQty()));
 
-        movements.flush();
-
         ex.setStatus(ExchangeStatus.CANCELLED);
+        request.setStatus(RequestStatus.CANCELLED);
 
-        ex.getRequest().setStatus(RequestStatus.CANCELLED);
-
-        requests.save(ex.getRequest());
+        movements.flush();
 
         updateListingStatus(listing);
 
+        requests.save(request);
         exchanges.save(ex);
 
-        notifications.notify(
-                otherParty(ex, userId),
-                "Exchange Cancelled",
-                "The exchange has been cancelled. "
-                + "Reserved inventory has been released.",
-                "EXCHANGE_CANCELLED",
-                ex.getId());
+        Long otherParticipant = request.getBuyer().getId().equals(userId)
+                ? listing.getSupplier().getId() : request.getBuyer().getId();
+        notifications.create(otherParticipant, "Exchange cancelled",
+                "Exchange #" + ex.getId() + " was cancelled.",
+                "EXCHANGE_CANCELLED", request.getId());
 
-        publishUpdate(ex, "EXCHANGE_CANCELLED");
-
-        return mapper.toResponse(ex);
+        return toResponse(ex);
     }
 
-    // Update listing status using inventory ledger
+    // Update listing status based on inventory
 
-    private void updateListingStatus(
-            MaterialListing listing) {
+    private void updateListingStatus(MaterialListing listing) {
+
+        // Preserve manually moderated or deactivated listings
 
         if (listing.getStatus() == ListingStatus.FLAGGED
                 || listing.getStatus() == ListingStatus.DEACTIVATED
@@ -481,12 +431,28 @@ public class ExchangeService {
         listings.save(listing);
     }
 
+    // Find exchange
+
     private Exchange findExchange(Long id) {
 
         return exchanges.findById(id)
                 .orElseThrow(() ->
                         notFound("Exchange not found"));
     }
+
+    private ExchangeResponse toResponse(Exchange exchange) {
+        HandoverConfirmation supplier = confirmations
+                .findByExchangeIdAndParticipantRole(
+                        exchange.getId(), ParticipantRole.SUPPLIER)
+                .orElse(null);
+        HandoverConfirmation buyer = confirmations
+                .findByExchangeIdAndParticipantRole(
+                        exchange.getId(), ParticipantRole.BUYER)
+                .orElse(null);
+        return mapper.toResponse(exchange, supplier, buyer);
+    }
+
+    // Lock parent request before modifying exchange
 
     private Exchange lockExchange(Long id) {
 
@@ -502,11 +468,10 @@ public class ExchangeService {
         return ex;
     }
 
-    // Verify exchange participant
+    // Participant authorization
 
     private void checkParticipant(
-            Exchange ex,
-            Long userId) {
+            Exchange ex, Long userId) {
 
         if (!ex.getRequest().isParticipant(userId)) {
 
@@ -516,81 +481,15 @@ public class ExchangeService {
         }
     }
 
-    private Long otherParty(
-            Exchange ex,
-            Long userId) {
-
-        Long buyerId =
-                ex.getRequest().getBuyer().getId();
-
-        Long supplierId =
-                ex.getRequest().getListing()
-                        .getSupplier().getId();
-
-        if (buyerId.equals(userId)) {
-
-            return supplierId;
-        }
-
-        return buyerId;
-    }
-
-    // Notify both buyer and supplier
-
-    private void notifyBoth(
-            Exchange ex,
-            String title,
-            String message,
-            String eventType) {
-
-        Long buyerId =
-                ex.getRequest().getBuyer().getId();
-
-        Long supplierId =
-                ex.getRequest().getListing()
-                        .getSupplier().getId();
-
-        notifications.notify(
-                buyerId,
-                title,
-                message,
-                eventType,
-                ex.getId());
-
-        notifications.notify(
-                supplierId,
-                title,
-                message,
-                eventType,
-                ex.getId());
-    }
-
-    // Publish WebSocket transaction updates
-
-    private void publishUpdate(
-            Exchange ex,
-            String reason) {
-
-        events.publishEvent(
-                RealtimeEvent.transaction(
-                        ex.getRequest(),
-                        ex.getId(),
-                        reason));
-    }
-
-    private ResponseStatusException notFound(
-            String message) {
+    private ResponseStatusException notFound(String message) {
 
         return new ResponseStatusException(
-                HttpStatus.NOT_FOUND,
-                message);
+                HttpStatus.NOT_FOUND, message);
     }
 
-    private ResponseStatusException conflict(
-            String message) {
+    private ResponseStatusException conflict(String message) {
 
         return new ResponseStatusException(
-                HttpStatus.CONFLICT,
-                message);
+                HttpStatus.CONFLICT, message);
     }
 }

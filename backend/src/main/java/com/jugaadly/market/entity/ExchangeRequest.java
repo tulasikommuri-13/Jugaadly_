@@ -34,6 +34,18 @@ public class ExchangeRequest {
             precision = 12, scale = 3)
     private BigDecimal requestedQty;
 
+    @Column(name = "quoted_unit_price", precision = 12, scale = 2)
+    private BigDecimal quotedUnitPrice;
+
+    @Column(name = "total_amount", precision = 22, scale = 2)
+    private BigDecimal totalAmount;
+
+    @Column(name = "preferred_pickup_slot")
+    private LocalDateTime preferredPickupSlot;
+
+    @Column(name = "buyer_message", columnDefinition = "TEXT")
+    private String buyerMessage;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
     private RequestStatus status = RequestStatus.PENDING;

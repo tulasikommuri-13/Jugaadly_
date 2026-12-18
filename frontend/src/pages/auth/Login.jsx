@@ -1,6 +1,6 @@
 
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Eye, EyeOff, LoaderCircle } from "lucide-react";
 import toast from "react-hot-toast";
 
@@ -11,6 +11,7 @@ import { getApiError } from "../../utils/apiError";
 export default function Login({ isAdmin = false }) {
 
   const navigate = useNavigate();
+  const location = useLocation();
   const { login, logout } = useAuth();
 
   const [form, setForm] = useState({
@@ -58,7 +59,7 @@ export default function Login({ isAdmin = false }) {
 
       toast.success("Login successful");
 
-      navigate(isAdmin ? "/admin" : "/dashboard", {
+      navigate(isAdmin ? "/admin" : (location.state?.from || `/${location.search}`), {
         replace: true,
       });
 
@@ -170,7 +171,7 @@ export default function Login({ isAdmin = false }) {
         <p className="text-center text-sm text-brand-muted mt-6">
           New to Jugaadly?{" "}
 
-          <Link to="/register" className="text-brand-action font-semibold">
+          <Link to={`/register${location.search}`} className="text-brand-action font-semibold">
             Create an account
           </Link>
         </p>

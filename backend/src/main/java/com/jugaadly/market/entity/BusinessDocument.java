@@ -34,6 +34,6 @@ public class BusinessDocument {
     private String originalFilename;
 
     @CreationTimestamp
-    @Column(name = "uploaded_at", updatable = false)
+    @Column(name = "uploaded_at", updatable = false, nullable = false)
     private LocalDateTime uploadedAt;
 }

@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -19,7 +20,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class PrivateUploadService {
 
-    private final Cloudinary cloudinary;
+    private final ObjectProvider<Cloudinary> cloudinaryProvider;
 
     public Map<String, Object> upload(
             MultipartFile file,
@@ -62,7 +63,7 @@ public class PrivateUploadService {
 
         String publicId = folder + "/" + UUID.randomUUID();
 
-        Map<?, ?> result = cloudinary.uploader().upload(
+        Map<?, ?> result = cloudinary().uploader().upload(
                 file.getBytes(),
                 Map.of(
                         "public_id", publicId,
@@ -83,6 +84,8 @@ public class PrivateUploadService {
     public String downloadUrl(
             String publicId,
             String resourceType) {
+
+        Cloudinary cloudinary = cloudinary();
 
         try {
 
@@ -120,5 +123,15 @@ public class PrivateUploadService {
                     "Unable to generate secure download URL",
                     e);
         }
+    }
+
+    private Cloudinary cloudinary() {
+        Cloudinary client = cloudinaryProvider.getIfAvailable();
+        if (client == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "Private uploads are unavailable until Cloudinary is configured");
+        }
+        return client;
     }
 }

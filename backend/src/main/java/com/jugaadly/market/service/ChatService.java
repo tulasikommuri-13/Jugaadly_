@@ -43,6 +43,7 @@ public class ChatService {
     private final ExchangeRepository exchanges;
 
     private final ApplicationEventPublisher events;
+    private final NotificationService notifications;
 
 
     // Get chat history
@@ -233,6 +234,13 @@ public class ChatService {
         message.setRead(false);
 
         messages.saveAndFlush(message);
+
+        Long recipientId = r.getBuyer().getId().equals(userId)
+                ? r.getListing().getSupplier().getId()
+                : r.getBuyer().getId();
+        notifications.notify(recipientId, "New message",
+                text.length() > 160 ? text.substring(0, 157) + "..." : text,
+                "NEW_MESSAGE", requestId);
 
 
         // Convert saved message into response DTO
