@@ -20,8 +20,11 @@ import lombok.RequiredArgsConstructor;
 public class ListingService {
 
     private final MaterialListingRepository listings;
+
     private final SubcategoryRepository subcategories;
+
     private final UserRepository users;
+
     private final InventoryService inventory;
 
     @Transactional
@@ -72,10 +75,15 @@ public class ListingService {
             l.getStatus() == ListingStatus.UNAVAILABLE) {
 
             if (updated.available().signum() == 0) {
+
                 l.setStatus(ListingStatus.UNAVAILABLE);
+
             } else if (updated.reserved().signum() > 0) {
+
                 l.setStatus(ListingStatus.PARTIALLY_RESERVED);
+
             } else {
+
                 l.setStatus(ListingStatus.ACTIVE);
             }
         }
@@ -121,6 +129,7 @@ public class ListingService {
 
         return listings.findAll(
                 ListingSpecs.from(q), pageable)
+
                 .map(this::toResponse);
     }
 
@@ -129,6 +138,7 @@ public class ListingService {
             Long userId, Pageable pageable) {
 
         return listings.findBySupplierId(userId, pageable)
+
                 .map(this::toResponse);
     }
 
@@ -190,18 +200,31 @@ public class ListingService {
             Subcategory sub) {
 
         l.setSubcategory(sub);
+
         l.setTitle(r.title().trim());
+
         l.setDescription(r.description());
+
         l.setComposition(r.composition());
+
         l.setDimensions(r.dimensions());
+
         l.setQuantityTotal(r.quantityTotal());
+
         l.setUnit(r.unit());
+
         l.setConditionGrade(r.conditionGrade());
+
         l.setLocation(r.location());
+
         l.setLatitude(r.latitude());
+
         l.setLongitude(r.longitude());
+
         l.setAvailableFrom(r.availableFrom());
+
         l.setAvailableUntil(r.availableUntil());
+
         l.setPickupDetails(r.pickupDetails());
     }
 
@@ -214,34 +237,55 @@ public class ListingService {
         return new ListingResponse(
 
                 l.getId(),
+
                 l.getSupplier().getId(),
+
                 l.getSupplier().getName(),
 
                 sub.getCategory().getId(),
+
                 sub.getId(),
+
                 sub.getCategory().getName(),
+
                 sub.getName(),
 
                 l.getTitle(),
+
                 l.getDescription(),
+
                 l.getComposition(),
+
                 l.getDimensions(),
 
                 s.total(),
+
                 s.available(),
+
                 s.reserved(),
+
                 s.exchanged(),
 
                 l.getUnit(),
+
                 l.getConditionGrade(),
 
                 l.getLocation(),
+
+                l.getLatitude(),
+
+                l.getLongitude(),
+
                 l.getAvailableFrom(),
+
                 l.getAvailableUntil(),
 
                 l.getPickupDetails(),
+
                 l.getStatus(),
+
                 l.getCreatedAt()
+
         );
     }
 }
