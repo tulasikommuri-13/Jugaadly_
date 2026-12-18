@@ -17,7 +17,14 @@ export const workflowApi = {
   exchange: async (id) => (await api.get(ENDPOINTS.EXCHANGE(id))).data,
   schedule: async (id, payload) =>
     (await api.post(ENDPOINTS.SCHEDULE_EXCHANGE(id), payload)).data,
-  handover: async (id, payload) =>
-    (await api.post(ENDPOINTS.HANDOVER(id), payload)).data,
+  handover: async (id, payload, proofFile) => {
+    if (!proofFile) return (await api.post(ENDPOINTS.HANDOVER(id), payload)).data;
+    const form = new FormData();
+    form.append("data", new Blob([JSON.stringify({ ...payload, proofUrl:null })], { type:"application/json" }));
+    form.append("file", proofFile);
+    return (await api.post(ENDPOINTS.HANDOVER(id), form)).data;
+  },
+  handoverProof: async (id, role) =>
+    (await api.get(`/api/exchanges/${id}/handover/proof/${role}`)).data,
   cancelExchange: async (id) => api.post(`/api/exchanges/${id}/cancel`),
 };

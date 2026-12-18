@@ -7,6 +7,7 @@ CREATE TABLE users (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(120) NOT NULL,
     email VARCHAR(255) NOT NULL UNIQUE,
+    google_id VARCHAR(255) NULL UNIQUE,
     password_hash VARCHAR(255) NOT NULL,
     phone VARCHAR(25),
     role VARCHAR(30) NOT NULL DEFAULT 'USER',
@@ -30,6 +31,20 @@ CREATE TABLE business_profiles (
         ON UPDATE CURRENT_TIMESTAMP,
     FOREIGN KEY (user_id) REFERENCES users(id)
         ON UPDATE CASCADE ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE business_documents (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    business_profile_id BIGINT UNSIGNED NOT NULL,
+    document_type VARCHAR(50) NOT NULL,
+    public_id VARCHAR(512) NOT NULL,
+    resource_type VARCHAR(20) NOT NULL,
+    original_filename VARCHAR(255) NOT NULL,
+    uploaded_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_business_document_profile
+        FOREIGN KEY (business_profile_id) REFERENCES business_profiles(id)
+        ON DELETE RESTRICT ON UPDATE CASCADE,
+    INDEX idx_business_document_profile (business_profile_id)
 ) ENGINE=InnoDB;
 
 -- 3. CATEGORIES

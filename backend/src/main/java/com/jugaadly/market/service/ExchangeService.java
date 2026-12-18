@@ -1,14 +1,17 @@
 package com.jugaadly.market.service;
 
 import java.math.BigDecimal;
+import java.io.IOException;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.multipart.MultipartFile;
 
 import jakarta.persistence.EntityManager;
 
@@ -52,6 +55,7 @@ public class ExchangeService {
     private final ExchangeMapper mapper;
     private final EntityManager entityManager;
     private final NotificationService notifications;
+    private final PrivateUploadService privateUploadService;
 
     // View all exchanges of logged-in user
 
@@ -132,6 +136,16 @@ public class ExchangeService {
             Long userId,
             HandoverRequest dto) {
 
+        return handover(id, userId, dto, null);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public ExchangeResponse handover(
+            Long id,
+            Long userId,
+            HandoverRequest dto,
+            MultipartFile proofFile) {
+
         Exchange ex = lockExchange(id);
 
         checkParticipant(ex, userId);
@@ -182,6 +196,12 @@ public class ExchangeService {
                     "Actual quantity cannot exceed agreed quantity");
         }
 
+        if (dto.proofUrl() != null && !dto.proofUrl().isBlank()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Upload proof using the secure multipart file field");
+        }
+
         HandoverConfirmation confirmation =
                 new HandoverConfirmation();
 
@@ -190,7 +210,22 @@ public class ExchangeService {
         confirmation.setParticipantRole(role);
         confirmation.setActualQty(dto.actualQty());
         confirmation.setNotes(dto.notes());
-        confirmation.setProofUrl(dto.proofUrl());
+        if (proofFile != null && !proofFile.isEmpty()) {
+            try {
+                Map<String, Object> upload = privateUploadService.upload(
+                        proofFile,
+                        "jugaadly/handover/" + id + "/" + userId,
+                        false);
+                confirmation.setProofUrl((String) upload.get("public_id"));
+            } catch (IOException failure) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_GATEWAY,
+                        "Handover proof upload failed",
+                        failure);
+            }
+        } else {
+            confirmation.setProofUrl(null);
+        }
 
         confirmations.saveAndFlush(confirmation);
 
@@ -285,6 +320,27 @@ public class ExchangeService {
                 eventMessage, eventType, request.getId());
 
         return toResponse(ex);
+    }
+
+    @Transactional(readOnly = true)
+    public String getHandoverProof(
+            Long exchangeId,
+            Long userId,
+            ParticipantRole role,
+            boolean admin) {
+        Exchange exchange = findExchange(exchangeId);
+        if (!admin) checkParticipant(exchange, userId);
+
+        HandoverConfirmation confirmation = confirmations
+                .findByExchangeIdAndParticipantRole(exchangeId, role)
+                .orElseThrow(() -> notFound("Handover confirmation not found"));
+        String publicId = confirmation.getProofUrl();
+        String expectedPrefix = "jugaadly/handover/" + exchangeId + "/"
+                + confirmation.getConfirmedByUserId() + "/";
+        if (publicId == null || !publicId.startsWith(expectedPrefix)) {
+            throw notFound("Private handover proof not found");
+        }
+        return privateUploadService.downloadUrl(publicId, "image");
     }
 
     // Cancel exchange before handover
