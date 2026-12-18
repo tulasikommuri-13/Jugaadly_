@@ -3,17 +3,41 @@ package com.jugaadly.market.service;
 import java.math.BigDecimal;
 import java.util.List;
 
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.annotation.Isolation;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import com.jugaadly.market.dto.*;
-import com.jugaadly.market.entity.*;
-import com.jugaadly.market.enums.*;
-import com.jugaadly.market.repository.*;
+import com.jugaadly.market.dto.CounterOfferDto;
+import com.jugaadly.market.dto.CreateRequestDto;
+import com.jugaadly.market.dto.ExchangeResponse;
+import com.jugaadly.market.dto.OfferResponse;
+import com.jugaadly.market.dto.RequestResponse;
+
+import com.jugaadly.market.entity.Exchange;
+import com.jugaadly.market.entity.ExchangeRequest;
+import com.jugaadly.market.entity.InventoryMovement;
+import com.jugaadly.market.entity.MaterialListing;
+import com.jugaadly.market.entity.OfferHistory;
+import com.jugaadly.market.entity.User;
+
+import com.jugaadly.market.enums.ExchangeStatus;
+import com.jugaadly.market.enums.ListingStatus;
+import com.jugaadly.market.enums.MovementType;
+import com.jugaadly.market.enums.OfferStatus;
+import com.jugaadly.market.enums.RequestStatus;
+
+import com.jugaadly.market.event.RealtimeEvent;
 import com.jugaadly.market.mapper.ExchangeMapper;
+
+import com.jugaadly.market.repository.ExchangeRepository;
+import com.jugaadly.market.repository.ExchangeRequestRepository;
+import com.jugaadly.market.repository.InventoryMovementRepository;
+import com.jugaadly.market.repository.MaterialListingRepository;
+import com.jugaadly.market.repository.OfferHistoryRepository;
+import com.jugaadly.market.repository.UserRepository;
 
 import lombok.RequiredArgsConstructor;
 
@@ -24,16 +48,16 @@ public class ExchangeRequestService {
     private final ExchangeRequestRepository requests;
     private final OfferHistoryRepository offers;
     private final ExchangeRepository exchanges;
-
     private final MaterialListingRepository listings;
     private final UserRepository users;
     private final InventoryMovementRepository movements;
-
     private final InventoryService inventory;
     private final ExchangeMapper exchangeMapper;
+    private final NotificationService notifications;
+    private final ApplicationEventPublisher events;
 
 
-    // CREATE REQUEST
+    // Create exchange request
 
     @Transactional
     public RequestResponse create(
@@ -41,45 +65,76 @@ public class ExchangeRequestService {
             Long buyerId,
             CreateRequestDto dto) {
 
-        MaterialListing l = listings.findById(listingId)
-                .orElseThrow(() -> notFound("Listing not found"));
+        MaterialListing listing = listings
+                .findById(listingId)
+                .orElseThrow(() ->
+                        notFound("Listing not found"));
 
-        checkListingAvailable(l);
+        checkListingAvailable(listing);
 
-        if (l.getSupplier().getId().equals(buyerId)) {
+        if (listing.getSupplier().getId().equals(buyerId)) {
 
             throw new ResponseStatusException(
                     HttpStatus.UNPROCESSABLE_ENTITY,
                     "You cannot request your own listing");
         }
 
-        checkQuantity(dto.quantity(), l);
+        checkQuantity(
+                dto.quantity(),
+                inventory.stockOf(listing).available());
+
+        User buyer = users.findById(buyerId)
+                .orElseThrow(() ->
+                        notFound("Buyer not found"));
+
 
         ExchangeRequest r = new ExchangeRequest();
 
-        r.setListing(l);
-        r.setBuyer(users.getReferenceById(buyerId));
+        r.setListing(listing);
+        r.setBuyer(buyer);
         r.setRequestedQty(dto.quantity());
         r.setStatus(RequestStatus.PENDING);
 
-        requests.save(r);
+        requests.saveAndFlush(r);
 
-        OfferHistory o = new OfferHistory();
 
-        o.setRequestId(r.getId());
-        o.setOfferedByUserId(buyerId);
-        o.setOfferedQty(dto.quantity());
-        o.setTerms(dto.terms());
-        o.setOfferVersion(1);
-        o.setResponseStatus(OfferStatus.PENDING);
+        // Create initial offer
 
-        offers.save(o);
+        OfferHistory offer = new OfferHistory();
+
+        offer.setRequestId(r.getId());
+        offer.setOfferedByUserId(buyerId);
+        offer.setOfferedQty(dto.quantity());
+        offer.setTerms(dto.terms());
+        offer.setResponseStatus(OfferStatus.PENDING);
+        offer.setOfferVersion(1);
+
+        offers.saveAndFlush(offer);
+
+
+        // Notify supplier
+
+        notifications.notify(
+                listing.getSupplier().getId(),
+                "New Exchange Request",
+                "A buyer has requested material from your listing.",
+                "REQUEST_CREATED",
+                r.getId());
+
+
+        // Publish real-time transaction event
+
+        events.publishEvent(
+                RealtimeEvent.transaction(
+                        r,
+                        null,
+                        "REQUEST_CREATED"));
 
         return toResponse(r);
     }
 
 
-    // BUYER REQUESTS
+    // Get buyer's requests
 
     @Transactional(readOnly = true)
     public List<RequestResponse> mine(Long buyerId) {
@@ -92,7 +147,7 @@ public class ExchangeRequestService {
     }
 
 
-    // SUPPLIER REQUESTS
+    // Get supplier's incoming requests
 
     @Transactional(readOnly = true)
     public List<RequestResponse> incoming(Long supplierId) {
@@ -106,26 +161,30 @@ public class ExchangeRequestService {
     }
 
 
-    // OFFER HISTORY
+    // Get offer history
 
     @Transactional(readOnly = true)
     public List<OfferResponse> history(
-            Long requestId, Long userId) {
+            Long requestId,
+            Long userId) {
 
-        ExchangeRequest r = requests.findById(requestId)
-                .orElseThrow(() -> notFound("Request not found"));
+        ExchangeRequest r = requests
+                .findById(requestId)
+                .orElseThrow(() ->
+                        notFound("Exchange request not found"));
 
         checkParticipant(r, userId);
 
         return offers
-                .findByRequestIdOrderByOfferVersionAsc(requestId)
+                .findByRequestIdOrderByOfferVersionAsc(
+                        requestId)
                 .stream()
                 .map(this::toOfferResponse)
                 .toList();
     }
 
 
-    // COUNTER OFFER
+    // Create counter-offer
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public OfferResponse counter(
@@ -135,53 +194,100 @@ public class ExchangeRequestService {
 
         ExchangeRequest r = requests
                 .findByIdForUpdate(requestId)
-                .orElseThrow(() -> notFound("Request not found"));
+                .orElseThrow(() ->
+                        notFound("Exchange request not found"));
 
         checkParticipant(r, userId);
         checkOpen(r);
 
-        OfferHistory current = offers
+
+        // Lock listing
+
+        MaterialListing listing = listings
+                .findByIdForUpdate(r.getListing().getId())
+                .orElseThrow(() ->
+                        notFound("Listing not found"));
+
+        checkListingAvailable(listing);
+
+
+        // Get latest offer
+
+        OfferHistory previous = offers
                 .findTopByRequestIdOrderByOfferVersionDesc(
                         requestId)
-                .orElseThrow(() -> notFound("Offer not found"));
+                .orElseThrow(() ->
+                        notFound("Offer not found"));
 
-        if (current.getResponseStatus() != OfferStatus.PENDING) {
+        if (previous.getResponseStatus()
+                != OfferStatus.PENDING) {
 
             throw conflict("Offer is no longer pending");
         }
 
-        if (current.getOfferedByUserId().equals(userId)) {
+        if (previous.getOfferedByUserId().equals(userId)) {
 
-            throw conflict("Wait for the other party to respond");
+            throw conflict(
+                    "You cannot counter your own offer");
         }
 
-        MaterialListing l = listings
-                .findByIdForUpdate(r.getListing().getId())
-                .orElseThrow(() -> notFound("Listing not found"));
+        checkQuantity(
+                dto.quantity(),
+                inventory.stockOf(listing).available());
 
-        checkListingAvailable(l);
-        checkQuantity(dto.quantity(), l);
 
-        current.setResponseStatus(OfferStatus.SUPERSEDED);
+        // Supersede previous offer
 
-        OfferHistory next = new OfferHistory();
+        previous.setResponseStatus(OfferStatus.SUPERSEDED);
 
-        next.setRequestId(requestId);
-        next.setOfferedByUserId(userId);
-        next.setOfferedQty(dto.quantity());
-        next.setTerms(dto.terms());
-        next.setOfferVersion(current.getOfferVersion() + 1);
-        next.setResponseStatus(OfferStatus.PENDING);
+        offers.save(previous);
 
-        offers.save(next);
+
+        // Create new offer
+
+        OfferHistory offer = new OfferHistory();
+
+        offer.setRequestId(requestId);
+        offer.setOfferedByUserId(userId);
+        offer.setOfferedQty(dto.quantity());
+        offer.setTerms(dto.terms());
+        offer.setResponseStatus(OfferStatus.PENDING);
+        offer.setOfferVersion(
+                previous.getOfferVersion() + 1);
+
+        offers.saveAndFlush(offer);
+
+
+        // Update request status
 
         r.setStatus(RequestStatus.COUNTERED);
 
-        return toOfferResponse(next);
+        requests.save(r);
+
+
+        // Notify other participant
+
+        notifications.notify(
+                otherParty(r, userId),
+                "New Counter Offer",
+                "A new counter-offer has been submitted.",
+                "COUNTER_OFFER",
+                r.getId());
+
+
+        // Publish real-time transaction event
+
+        events.publishEvent(
+                RealtimeEvent.transaction(
+                        r,
+                        null,
+                        "COUNTER_OFFER_CREATED"));
+
+        return toOfferResponse(offer);
     }
 
 
-    // ACCEPT OFFER - CRITICAL TRANSACTION
+    // Accept offer
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ExchangeResponse acceptOffer(
@@ -189,82 +295,144 @@ public class ExchangeRequestService {
             Long offerId,
             Long userId) {
 
-        // Always lock request first
-
         ExchangeRequest r = requests
                 .findByIdForUpdate(requestId)
-                .orElseThrow(() -> notFound("Request not found"));
+                .orElseThrow(() ->
+                        notFound("Exchange request not found"));
 
         checkParticipant(r, userId);
         checkOpen(r);
 
-        // Lock listing second
 
-        MaterialListing l = listings
+        // Lock listing
+
+        MaterialListing listing = listings
                 .findByIdForUpdate(r.getListing().getId())
-                .orElseThrow(() -> notFound("Listing not found"));
+                .orElseThrow(() ->
+                        notFound("Listing not found"));
 
-        OfferHistory offer = validOffer(
-                requestId, offerId, userId);
+        checkListingAvailable(listing);
 
-        checkListingAvailable(l);
 
-        Stock stock = inventory.stockOf(l);
+        // Find offer
 
-        if (offer.getOfferedQty().signum() <= 0 ||
-                offer.getOfferedQty().compareTo(
-                        stock.available()) > 0) {
+        OfferHistory offer = offers
+                .findById(offerId)
+                .filter(o ->
+                        o.getRequestId().equals(requestId))
+                .orElseThrow(() ->
+                        notFound("Offer not found"));
 
-            throw conflict("Not enough quantity available");
+        if (offer.getResponseStatus()
+                != OfferStatus.PENDING) {
+
+            throw conflict("Offer is no longer pending");
         }
+
+        if (offer.getOfferedByUserId().equals(userId)) {
+
+            throw conflict(
+                    "You cannot accept your own offer");
+        }
+
+
+        // Prevent duplicate exchange
 
         if (exchanges.findByRequestId(requestId).isPresent()) {
 
-            throw conflict("Exchange already exists");
+            throw conflict(
+                    "Exchange already exists for this request");
         }
 
-        // Accept request and offer
+
+        // Validate inventory
+
+        BigDecimal agreedQty = offer.getOfferedQty();
+
+        checkQuantity(
+                agreedQty,
+                inventory.stockOf(listing).available());
+
+
+        // Accept offer
 
         offer.setResponseStatus(OfferStatus.ACCEPTED);
+
+        offers.save(offer);
+
+
+        // Accept request
+
         r.setStatus(RequestStatus.ACCEPTED);
+
+        requests.save(r);
+
 
         // Create exchange
 
         Exchange ex = new Exchange();
 
         ex.setRequest(r);
-        ex.setAgreedQty(offer.getOfferedQty());
+        ex.setAgreedQty(agreedQty);
         ex.setStatus(ExchangeStatus.SCHEDULE_PENDING);
 
-        exchanges.save(ex);
+        exchanges.saveAndFlush(ex);
+
 
         // Reserve inventory
 
-        movements.save(InventoryMovement.of(
+        movements.save(
+                InventoryMovement.of(
+                        listing.getId(),
+                        ex.getId(),
+                        MovementType.RESERVE,
+                        agreedQty));
 
-                l.getId(),
-                ex.getId(),
-                MovementType.RESERVE,
-                offer.getOfferedQty()
-        ));
+        movements.flush();
 
-        BigDecimal availableAfter = stock.available()
-                .subtract(offer.getOfferedQty());
 
-        if (availableAfter.signum() == 0) {
+        // Update listing status
 
-            l.setStatus(ListingStatus.UNAVAILABLE);
+        BigDecimal available =
+                inventory.stockOf(listing).available();
+
+        if (available.signum() <= 0) {
+
+            listing.setStatus(ListingStatus.UNAVAILABLE);
 
         } else {
 
-            l.setStatus(ListingStatus.PARTIALLY_RESERVED);
+            listing.setStatus(
+                    ListingStatus.PARTIALLY_RESERVED);
         }
+
+        listings.save(listing);
+
+
+        // Notify other participant
+
+        notifications.notify(
+                otherParty(r, userId),
+                "Offer Accepted",
+                "Your offer has been accepted. "
+                + "You can now schedule the pickup.",
+                "OFFER_ACCEPTED",
+                r.getId());
+
+
+        // Publish real-time transaction event
+
+        events.publishEvent(
+                RealtimeEvent.transaction(
+                        r,
+                        ex.getId(),
+                        "OFFER_ACCEPTED"));
 
         return exchangeMapper.toResponse(ex);
     }
 
 
-    // REJECT OFFER
+    // Reject offer
 
     @Transactional
     public RequestResponse rejectOffer(
@@ -274,179 +442,232 @@ public class ExchangeRequestService {
 
         ExchangeRequest r = requests
                 .findByIdForUpdate(requestId)
-                .orElseThrow(() -> notFound("Request not found"));
+                .orElseThrow(() ->
+                        notFound("Exchange request not found"));
 
         checkParticipant(r, userId);
         checkOpen(r);
 
-        OfferHistory offer = validOffer(
-                requestId, offerId, userId);
 
-        offer.setResponseStatus(OfferStatus.REJECTED);
-        r.setStatus(RequestStatus.REJECTED);
+        // Find offer
 
-        return toResponse(r);
-    }
-
-
-    // VALIDATE OFFER
-
-    private OfferHistory validOffer(
-            Long requestId,
-            Long offerId,
-            Long userId) {
-
-        OfferHistory offer = offers.findById(offerId)
-
+        OfferHistory offer = offers
+                .findById(offerId)
                 .filter(o ->
                         o.getRequestId().equals(requestId))
+                .orElseThrow(() ->
+                        notFound("Offer not found"));
 
-                .orElseThrow(() -> notFound("Offer not found"));
-
-        if (offer.getResponseStatus() != OfferStatus.PENDING) {
+        if (offer.getResponseStatus()
+                != OfferStatus.PENDING) {
 
             throw conflict("Offer is no longer pending");
         }
 
         if (offer.getOfferedByUserId().equals(userId)) {
 
-            throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN,
-                    "You cannot respond to your own offer");
+            throw conflict(
+                    "You cannot reject your own offer");
         }
 
-        return offer;
+
+        // Reject offer
+
+        offer.setResponseStatus(OfferStatus.REJECTED);
+
+        offers.save(offer);
+
+
+        // Reject request
+
+        r.setStatus(RequestStatus.REJECTED);
+
+        requests.save(r);
+
+
+        // Notify other participant
+
+        notifications.notify(
+                otherParty(r, userId),
+                "Offer Rejected",
+                "Your exchange offer has been rejected.",
+                "OFFER_REJECTED",
+                r.getId());
+
+
+        // Publish real-time transaction event
+
+        events.publishEvent(
+                RealtimeEvent.transaction(
+                        r,
+                        null,
+                        "OFFER_REJECTED"));
+
+        return toResponse(r);
     }
 
 
-    // VALIDATE PARTICIPANT
+    // Identify other participant
+
+    private Long otherParty(
+            ExchangeRequest r,
+            Long userId) {
+
+        Long buyerId = r.getBuyer().getId();
+
+        Long supplierId =
+                r.getListing().getSupplier().getId();
+
+        if (buyerId.equals(userId)) {
+
+            return supplierId;
+        }
+
+        return buyerId;
+    }
+
+
+    // Check participant authorization
 
     private void checkParticipant(
-            ExchangeRequest r, Long userId) {
+            ExchangeRequest r,
+            Long userId) {
 
         if (!r.isParticipant(userId)) {
 
             throw new ResponseStatusException(
                     HttpStatus.FORBIDDEN,
-                    "You are not a participant");
+                    "You are not a participant in this request");
         }
     }
 
 
-    // VALIDATE REQUEST STATUS
+    // Check whether request is open
 
     private void checkOpen(ExchangeRequest r) {
 
-        if (r.getStatus() != RequestStatus.PENDING &&
-                r.getStatus() != RequestStatus.COUNTERED) {
+        if (r.getStatus() != RequestStatus.PENDING
+
+                && r.getStatus() != RequestStatus.COUNTERED) {
 
             throw conflict("Request is no longer open");
         }
     }
 
 
-    // VALIDATE LISTING STATUS
+    // Check listing availability
 
-    private void checkListingAvailable(MaterialListing l) {
+    private void checkListingAvailable(
+            MaterialListing listing) {
 
-        if (l.getStatus() != ListingStatus.ACTIVE &&
-                l.getStatus() != ListingStatus.PARTIALLY_RESERVED) {
+        if (listing.getStatus() != ListingStatus.ACTIVE
+
+                && listing.getStatus()
+                        != ListingStatus.PARTIALLY_RESERVED) {
 
             throw conflict("Listing is not available");
         }
     }
 
 
-    // VALIDATE QUANTITY
+    // Validate quantity
 
     private void checkQuantity(
-            BigDecimal quantity, MaterialListing l) {
+            BigDecimal quantity,
+            BigDecimal available) {
 
         if (quantity == null || quantity.signum() <= 0) {
 
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Quantity must be positive");
+                    "Quantity must be greater than zero");
         }
 
-        if (quantity.compareTo(
-                inventory.stockOf(l).available()) > 0) {
+        if (quantity.compareTo(available) > 0) {
 
-            throw conflict("Quantity exceeds available stock");
+            throw conflict(
+                    "Requested quantity exceeds available inventory");
         }
     }
 
 
-    // ERROR HELPERS
+    // Convert offer to DTO
 
-    private ResponseStatusException notFound(String message) {
-
-        return new ResponseStatusException(
-                HttpStatus.NOT_FOUND, message);
-    }
-
-    private ResponseStatusException conflict(String message) {
-
-        return new ResponseStatusException(
-                HttpStatus.CONFLICT, message);
-    }
-
-
-    // CONVERT OFFER TO DTO
-
-    private OfferResponse toOfferResponse(OfferHistory o) {
+    private OfferResponse toOfferResponse(
+            OfferHistory offer) {
 
         return new OfferResponse(
-
-                o.getId(),
-                o.getRequestId(),
-                o.getOfferedByUserId(),
-                o.getOfferedQty(),
-                o.getTerms(),
-                o.getResponseStatus(),
-                o.getOfferVersion(),
-                o.getCreatedAt()
-        );
+                offer.getId(),
+                offer.getRequestId(),
+                offer.getOfferedByUserId(),
+                offer.getOfferedQty(),
+                offer.getTerms(),
+                offer.getResponseStatus(),
+                offer.getOfferVersion(),
+                offer.getCreatedAt());
     }
 
 
-    // CONVERT REQUEST TO DTO
+    // Convert request to DTO
 
-    private RequestResponse toResponse(ExchangeRequest r) {
+    private RequestResponse toResponse(
+            ExchangeRequest r) {
 
-        MaterialListing l = r.getListing();
+        MaterialListing listing = r.getListing();
 
-        OfferResponse latest = offers
+        User buyer = r.getBuyer();
+
+        User supplier = listing.getSupplier();
+
+
+        OfferResponse latestOffer = offers
                 .findTopByRequestIdOrderByOfferVersionDesc(
                         r.getId())
                 .map(this::toOfferResponse)
                 .orElse(null);
+
 
         Long exchangeId = exchanges
                 .findByRequestId(r.getId())
                 .map(Exchange::getId)
                 .orElse(null);
 
+
         return new RequestResponse(
-
                 r.getId(),
-                l.getId(),
-                l.getTitle(),
-
-                r.getBuyer().getId(),
-                r.getBuyer().getName(),
-
-                l.getSupplier().getId(),
-                l.getSupplier().getName(),
-
+                listing.getId(),
+                listing.getTitle(),
+                buyer.getId(),
+                buyer.getName(),
+                supplier.getId(),
+                supplier.getName(),
                 r.getRequestedQty(),
                 r.getStatus(),
-
-                latest,
+                latestOffer,
                 exchangeId,
-
                 r.getCreatedAt(),
-                r.getUpdatedAt()
-        );
+                r.getUpdatedAt());
+    }
+
+
+    // 404 exception
+
+    private ResponseStatusException notFound(
+            String message) {
+
+        return new ResponseStatusException(
+                HttpStatus.NOT_FOUND,
+                message);
+    }
+
+
+    // 409 exception
+
+    private ResponseStatusException conflict(
+            String message) {
+
+        return new ResponseStatusException(
+                HttpStatus.CONFLICT,
+                message);
     }
 }
