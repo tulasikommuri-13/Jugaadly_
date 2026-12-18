@@ -278,3 +278,41 @@ ON UPDATE CASCADE
 ON DELETE RESTRICT;
 
 select * from inventory_movements;
+
+
+CREATE OR REPLACE VIEW listing_inventory AS
+SELECT
+    ml.id AS listing_id,
+    ml.title,
+    ml.quantity_total,
+
+    ml.quantity_total - COALESCE(SUM(
+        CASE
+            WHEN im.movement_type = 'RESERVE' THEN im.quantity
+            WHEN im.movement_type = 'RELEASE' THEN -im.quantity
+            ELSE 0
+        END
+    ), 0) AS quantity_available,
+
+    COALESCE(SUM(
+        CASE
+            WHEN im.movement_type = 'RESERVE' THEN im.quantity
+            WHEN im.movement_type = 'RELEASE' THEN -im.quantity
+            WHEN im.movement_type = 'COMPLETE' THEN -im.quantity
+            ELSE 0
+        END
+    ), 0) AS quantity_reserved,
+
+    COALESCE(SUM(
+        CASE
+            WHEN im.movement_type = 'COMPLETE' THEN im.quantity
+            ELSE 0
+        END
+    ), 0) AS quantity_exchanged,
+
+    ml.unit
+FROM material_listings ml
+LEFT JOIN inventory_movements im
+    ON ml.id = im.listing_id
+GROUP BY
+    ml.id, ml.title, ml.quantity_total, ml.unit;
