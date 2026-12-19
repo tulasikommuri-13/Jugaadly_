@@ -108,7 +108,7 @@
 		<dependency>
     <groupId>org.flywaydb</groupId>
     <artifactId>flyway-database-tidb</artifactId>
-    <scope>runtime</scope>
+    <version>12.11.0</version>
 </dependency>
 		<dependency>
 			<groupId>org.projectlombok</groupId>
