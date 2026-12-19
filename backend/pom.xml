@@ -107,7 +107,7 @@
 </dependency>
 		<dependency>
     <groupId>org.flywaydb</groupId>
-    <artifactId>flyway-database-tidb</artifactId>
+    <artifactId>flyway-mysql</artifactId>
     <version>12.11.0</version>
 </dependency>
 		<dependency>
