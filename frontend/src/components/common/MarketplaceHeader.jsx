@@ -12,7 +12,7 @@ const accountLinks = [
   ["Accepted Orders", "/exchanges?view=accepted"], ["Pending Orders", "/incoming-requests?view=pending"],
   ["Pickup Schedule", "/exchanges?view=pickup"], ["Messages", "/chat"],
   ["Notifications", "/notifications"], ["Exchange History", "/exchanges?view=history"],
-  ["Reviews", "/reviews"],
+  ["Reviews", "/reviews"], ["My Issues", "/issues"], ["Raise a Complaint / Feedback", "/complaints/new"],
 ];
 
 export default function MarketplaceHeader() {

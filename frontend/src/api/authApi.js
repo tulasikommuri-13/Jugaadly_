@@ -21,6 +21,15 @@ export const authApi = {
     return response.data;
   },
 
+  googleLogin: async (idToken) => {
+    const response = await api.post(
+      ENDPOINTS.GOOGLE_LOGIN,
+      { idToken }
+    );
+
+    return response.data;
+  },
+
   getProfile: async () => {
     const response = await api.get(ENDPOINTS.PROFILE);
 

@@ -11,9 +11,12 @@ import ListingFormPage from "./pages/workspace/ListingFormPage";
 import { RequestDetailsPage, RequestsPage } from "./pages/workspace/RequestsPages";
 import ExchangeListPage from "./pages/workspace/ExchangeListPage";
 import ReviewsPage from "./pages/workspace/ReviewsPage";
+import MyIssuesPage from "./pages/workspace/MyIssuesPage";
+import RaiseComplaintPage from "./pages/workspace/RaiseComplaintPage";
+import AdminDashboardPage from "./pages/workspace/AdminDashboard";
 import MyListingsPage from "./pages/workspace/MyListingsPage";
 import ChatPage from "./pages/workspace/ChatPage";
-import { AdminDisputesPage, AdminFlagsPage, AdminListingsPage, AdminReportsPage } from "./pages/workspace/AdminPages";
+import { AdminDisputesPage, AdminListingsPage, AdminReportsPage } from "./pages/workspace/AdminPages";
 import {
   AdminUsersPage,
   BusinessProfilePage,
@@ -56,16 +59,19 @@ export default function App() {
         <Route path="/chat/:requestId" element={<ChatPage/>}/>
         <Route path="/negotiations/:id/chat" element={<ChatPage/>}/>
         <Route path="/reviews" element={<ReviewsPage/>}/>
+        <Route path="/issues" element={<MyIssuesPage/>}/>
+        <Route path="/complaints/new" element={<RaiseComplaintPage/>}/>
       </Route>
     </Route>
 
     <Route element={<ProtectedRoute allowedRoles={["ADMIN"]}/> }>
       <Route element={<DashboardLayout/>}>
-        <Route path="/admin" element={<AdminUsersPage/>}/>
+        <Route path="/admin" element={<AdminDashboardPage/>}/>
         <Route path="/admin/users" element={<AdminUsersPage/>}/>
         <Route path="/admin/listings" element={<AdminListingsPage/>}/>
-        <Route path="/admin/flags" element={<AdminFlagsPage/>}/>
-        <Route path="/admin/disputes" element={<AdminDisputesPage/>}/>
+        <Route path="/admin/flags" element={<AdminDashboardPage initialTab="flags"/>}/>
+        <Route path="/admin/disputes" element={<AdminDashboardPage initialTab="disputes"/>}/>
+        <Route path="/admin/exchange-verifications" element={<AdminDisputesPage/>}/>
         <Route path="/admin/reports" element={<AdminReportsPage/>}/>
       </Route>
     </Route>

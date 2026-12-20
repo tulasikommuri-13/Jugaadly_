@@ -16,6 +16,10 @@ public record ListingResponse(
 
     String supplierName,
 
+    Double supplierAverageRating,
+
+    Long supplierReviewCount,
+
     Long categoryId,
 
     Long subcategoryId,

@@ -43,4 +43,19 @@ public class ListingFlag {
 
     @Column(name = "reviewed_at")
     private LocalDateTime reviewedAt;
+
+    @Column(name = "reviewed_by_admin_id")
+    private Long reviewedByAdminId;
+
+    @Column(name = "resolution_remarks", columnDefinition = "TEXT")
+    private String resolutionRemarks;
+
+    @Column(name = "resolved_at")
+    private LocalDateTime resolvedAt;
+
+    @Column(name = "evidence_public_id", length = 512)
+    private String evidencePublicId;
+
+    @Column(name = "evidence_resource_type", length = 30)
+    private String evidenceResourceType;
 }

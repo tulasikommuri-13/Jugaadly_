@@ -8,6 +8,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.jugaadly.market.dto.ModerationRequest;
@@ -20,6 +21,10 @@ import com.jugaadly.market.enums.ListingStatus;
 import com.jugaadly.market.repository.ListingFlagRepository;
 import com.jugaadly.market.repository.MaterialListingRepository;
 import com.jugaadly.market.repository.ModerationActionRepository;
+import com.jugaadly.market.repository.UserRepository;
+import com.jugaadly.market.entity.User;
+import com.jugaadly.market.event.MarketplaceEmailEvent;
+import com.jugaadly.market.event.UserNotificationEvent;
 
 import lombok.RequiredArgsConstructor;
 
@@ -32,6 +37,8 @@ public class ModerationService {
     private final ListingFlagRepository flags;
     private final InventoryService inventory;
     private final NotificationService notifications;
+    private final UserRepository users;
+    private final ApplicationEventPublisher events;
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ModerationAction moderate(
@@ -58,6 +65,14 @@ public class ModerationService {
                 throw new ResponseStatusException(
                         HttpStatus.BAD_REQUEST,
                         "Flag does not belong to this listing");
+            }
+
+            boolean closing = dto.actionType() == com.jugaadly.market.enums.ModerationActionType.CLEARED
+                    || dto.actionType() == com.jugaadly.market.enums.ModerationActionType.DEACTIVATED
+                    || dto.actionType() == com.jugaadly.market.enums.ModerationActionType.REMOVED;
+            if (closing && (dto.notes() == null || dto.notes().isBlank())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Resolution remarks are required");
             }
         }
 
@@ -131,8 +146,27 @@ public class ModerationService {
             }
 
             flag.setReviewedAt(LocalDateTime.now());
+            flag.setReviewedByAdminId(adminId);
+            flag.setResolutionRemarks(dto.notes());
+            flag.setResolvedAt(flag.getStatus() == FlagStatus.RESOLVED
+                    || flag.getStatus() == FlagStatus.DISMISSED
+                    ? LocalDateTime.now() : null);
 
             flags.save(flag);
+
+            if (flag.getStatus() == FlagStatus.RESOLVED
+                    || flag.getStatus() == FlagStatus.DISMISSED) {
+                String message = "Listing report #" + flag.getId() + " ("
+                        + flag.getReason() + ") status: " + flag.getStatus()
+                        + ". Remarks: " + dto.notes();
+                events.publishEvent(new UserNotificationEvent(
+                        List.of(flag.getReporterId(), listing.getSupplier().getId()),
+                        "Listing report update", message, "FLAG_UPDATED", flag.getId()));
+                users.findById(flag.getReporterId()).map(User::getEmail)
+                        .filter(email -> email != null && !email.isBlank())
+                        .ifPresent(email -> events.publishEvent(new MarketplaceEmailEvent(
+                                email, "Jugaadly listing report update", message)));
+            }
         }
 
         notifications.notify(

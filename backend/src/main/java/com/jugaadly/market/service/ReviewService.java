@@ -29,7 +29,7 @@ public class ReviewService {
 
     @Transactional
     public ReviewResponse create(Long exchangeId, Long reviewerId, ReviewRequest dto) {
-        Exchange exchange=exchanges.findById(exchangeId).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Exchange not found"));
+        Exchange exchange=exchanges.findByIdForUpdate(exchangeId).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Exchange not found"));
         if(exchange.getStatus()!=ExchangeStatus.COMPLETED)throw new ResponseStatusException(HttpStatus.CONFLICT,"Reviews are available only after an exchange is completed");
         ExchangeRequest request=exchange.getRequest();
         Long buyerId=request.getBuyer().getId();Long supplierId=request.getListing().getSupplier().getId();
@@ -39,6 +39,14 @@ public class ReviewService {
         Review review=new Review();review.setExchangeId(exchangeId);review.setReviewerId(reviewerId);review.setRevieweeId(revieweeId);review.setRating(dto.rating());review.setFeedback(dto.feedback());reviews.save(review);
         notifications.create(revieweeId,"New exchange review","A participant left a review for " + request.getListing().getTitle() + ".","REVIEW_RECEIVED",exchangeId);
         return toResponse(review,exchange);
+    }
+
+    @Transactional(readOnly=true)
+    public List<ReviewResponse> forSupplier(Long supplierId) {
+        return reviews.findByRevieweeIdOrderByCreatedAtDesc(supplierId)
+                .stream().map(review -> toResponse(review,
+                        exchanges.findById(review.getExchangeId()).orElse(null)))
+                .toList();
     }
 
     private ReviewResponse toResponse(Review review, Exchange exchange) {

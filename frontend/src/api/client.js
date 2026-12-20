@@ -49,7 +49,8 @@ api.interceptors.request.use(
 
     const isPublic =
       config.url === ENDPOINTS.LOGIN ||
-      config.url === ENDPOINTS.REGISTER;
+      config.url === ENDPOINTS.REGISTER ||
+      config.url === ENDPOINTS.GOOGLE_LOGIN;
 
     if (token && !isPublic) {
       config.headers.Authorization = `Bearer ${token}`;

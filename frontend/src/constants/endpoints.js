@@ -4,6 +4,7 @@ export const ENDPOINTS = {
   // Authentication
   REGISTER: "/api/auth/register",
   LOGIN: "/api/auth/login",
+  GOOGLE_LOGIN: "/api/auth/google",
 
   // User and business profile
   PROFILE: "/api/users/me",

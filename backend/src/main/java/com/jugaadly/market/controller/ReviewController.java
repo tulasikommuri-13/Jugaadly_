@@ -20,6 +20,10 @@ import lombok.RequiredArgsConstructor;
 public class ReviewController {
     private final ReviewService service;
     @GetMapping public List<ReviewResponse> mine(@AuthenticationPrincipal AuthUser me){return service.mine(me.id());}
+    @GetMapping("/suppliers/{supplierId}")
+    public List<ReviewResponse> supplierReviews(@PathVariable Long supplierId) {
+        return service.forSupplier(supplierId);
+    }
     @PostMapping("/exchanges/{exchangeId}")
     @org.springframework.web.bind.annotation.ResponseStatus(HttpStatus.CREATED)
     public ReviewResponse create(@PathVariable Long exchangeId,@AuthenticationPrincipal AuthUser me,@Valid @RequestBody ReviewRequest dto){return service.create(exchangeId,me.id(),dto);}

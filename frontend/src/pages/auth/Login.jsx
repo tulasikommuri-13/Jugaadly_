@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Eye, EyeOff, LoaderCircle } from "lucide-react";
+import { GoogleLogin } from "@react-oauth/google";
 import toast from "react-hot-toast";
 
 import AuthLayout from "../../layouts/AuthLayout";
@@ -12,7 +13,7 @@ export default function Login({ isAdmin = false }) {
 
   const navigate = useNavigate();
   const location = useLocation();
-  const { login, logout } = useAuth();
+  const { login, googleLogin, logout } = useAuth();
 
   const [form, setForm] = useState({
     email: "",
@@ -71,6 +72,33 @@ export default function Login({ isAdmin = false }) {
           : err.message
       );
 
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleGoogleSuccess = async (credentialResponse) => {
+    if (!credentialResponse.credential) {
+      setError("Google did not return a valid sign-in credential. Please try again.");
+      return;
+    }
+
+    setError("");
+    setSubmitting(true);
+
+    try {
+      const profile = await googleLogin(credentialResponse.credential);
+
+      if (profile.role !== "USER") {
+        logout();
+        setError("Please use the appropriate login portal.");
+        return;
+      }
+
+      toast.success("Login successful");
+      navigate(location.state?.from || `/${location.search}`, { replace: true });
+    } catch (err) {
+      setError(err.isAxiosError ? getApiError(err) : err.message);
     } finally {
       setSubmitting(false);
     }
@@ -166,6 +194,39 @@ export default function Login({ isAdmin = false }) {
         </button>
 
       </form>
+
+      {!isAdmin && import.meta.env.VITE_GOOGLE_CLIENT_ID && (
+        <>
+          <div className="my-5 flex items-center gap-3 text-xs text-brand-muted" aria-hidden="true">
+            <span className="h-px flex-1 bg-brand-border" />
+            <span>OR</span>
+            <span className="h-px flex-1 bg-brand-border" />
+          </div>
+
+          <div className={`flex justify-center ${submitting ? "pointer-events-none opacity-60" : ""}`}>
+            <GoogleLogin
+              onSuccess={handleGoogleSuccess}
+              onError={() => setError("Google sign-in could not start. Please try again.")}
+              onNonOAuthError={(googleError) => {
+                setError(googleError.type === "popup_closed"
+                  ? "Google sign-in was cancelled. You can try again."
+                  : "Google sign-in could not be completed. Please try again.");
+              }}
+              text="continue_with"
+              shape="rectangular"
+              theme="outline"
+              size="large"
+              width="360"
+            />
+          </div>
+          {submitting && (
+            <p role="status" className="mt-3 flex items-center justify-center gap-2 text-sm text-brand-muted">
+              <LoaderCircle className="animate-spin" size={16} />
+              Signing in with Google...
+            </p>
+          )}
+        </>
+      )}
 
       {!isAdmin && (
         <p className="text-center text-sm text-brand-muted mt-6">

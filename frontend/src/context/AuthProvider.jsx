@@ -111,6 +111,31 @@ export default function AuthProvider({ children }) {
     }
   };
 
+  // Exchange a Google ID token for a Jugaadly JWT, then load the same profile
+  // used by password login so both methods establish an identical session.
+  const googleLogin = async (idToken) => {
+    const response = await authApi.googleLogin(idToken);
+    const accessToken = response.accessToken || response.token;
+
+    if (!accessToken) {
+      throw new Error("Access token not received.");
+    }
+
+    setAccessToken(accessToken, response.expiresInSeconds);
+
+    try {
+      const profile = await authApi.getProfile();
+      setUser(profile);
+      setToken(accessToken);
+      return profile;
+    } catch (error) {
+      clearAccessToken();
+      setUser(null);
+      setToken(null);
+      throw error;
+    }
+  };
+
   // Logout
   const logout = () => {
     clearAccessToken();
@@ -125,6 +150,7 @@ export default function AuthProvider({ children }) {
     isAuthenticated: Boolean(user && token),
     register,
     login,
+    googleLogin,
     logout,
   };
 

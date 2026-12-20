@@ -23,4 +23,10 @@ public interface ListingFlagRepository
 
     List<ListingFlag> findByListingIdOrderByCreatedAtDesc(
             Long listingId);
+
+    List<ListingFlag> findByReporterIdOrderByCreatedAtDesc(Long reporterId);
+
+    long countByStatusIn(Collection<FlagStatus> statuses);
+
+    long countByStatus(FlagStatus status);
 }

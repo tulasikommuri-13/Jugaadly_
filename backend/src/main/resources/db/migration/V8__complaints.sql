@@ -1,0 +1,35 @@
+CREATE TABLE complaints (
+ id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ ticket_id VARCHAR(32) NOT NULL UNIQUE,
+ reporter_id BIGINT UNSIGNED NOT NULL,
+ reported_user_id BIGINT UNSIGNED NULL,
+ listing_id BIGINT UNSIGNED NULL,
+ exchange_id BIGINT UNSIGNED NULL,
+ reason VARCHAR(80) NOT NULL,
+ description TEXT NOT NULL,
+ evidence_public_id VARCHAR(512) NULL,
+ evidence_resource_type VARCHAR(30) NULL,
+ status VARCHAR(30) NOT NULL DEFAULT 'PENDING',
+ admin_id BIGINT UNSIGNED NULL,
+ admin_reason TEXT NULL,
+ resolution_remarks TEXT NULL,
+ created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ resolved_at DATETIME NULL,
+ CONSTRAINT fk_complaint_reporter FOREIGN KEY (reporter_id) REFERENCES users(id),
+ CONSTRAINT fk_complaint_reported FOREIGN KEY (reported_user_id) REFERENCES users(id),
+ CONSTRAINT fk_complaint_admin FOREIGN KEY (admin_id) REFERENCES users(id),
+ CONSTRAINT fk_complaint_listing FOREIGN KEY (listing_id) REFERENCES material_listings(id),
+ CONSTRAINT fk_complaint_exchange FOREIGN KEY (exchange_id) REFERENCES exchanges(id),
+ INDEX idx_complaints_reporter (reporter_id, created_at),
+ INDEX idx_complaints_status (status, created_at)
+);
+CREATE TABLE complaint_history (
+ id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ complaint_id BIGINT UNSIGNED NOT NULL,
+ admin_id BIGINT UNSIGNED NULL,
+ status VARCHAR(30) NOT NULL,
+ remarks TEXT NULL,
+ created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ CONSTRAINT fk_complaint_history_ticket FOREIGN KEY (complaint_id) REFERENCES complaints(id)
+);

@@ -25,6 +25,7 @@ public class ListingService {
     private final SubcategoryRepository subcategories;
     private final UserRepository users;
     private final InventoryService inventory;
+    private final ReviewRepository reviews;
 
     @Transactional
     public ListingResponse create(
@@ -260,12 +261,15 @@ public class ListingService {
         Stock s = inventory.stockOf(l);
 
         Subcategory sub = l.getSubcategory();
+        SupplierReviewStats rating = reviews.supplierStats(l.getSupplier().getId());
 
         return new ListingResponse(
 
                 l.getId(),
                 l.getSupplier().getId(),
                 l.getSupplier().getName(),
+                rating.averageRating(),
+                rating.reviewCount(),
 
                 sub.getCategory().getId(),
                 sub.getId(),
