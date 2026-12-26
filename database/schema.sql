@@ -310,7 +310,6 @@ REFERENCES exchanges(id)
 ON UPDATE CASCADE
 ON DELETE RESTRICT;
 
-select * from inventory_movements;
 
 
 CREATE OR REPLACE VIEW listing_inventory AS
